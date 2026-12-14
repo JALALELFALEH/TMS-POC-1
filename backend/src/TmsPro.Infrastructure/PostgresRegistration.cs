@@ -5,7 +5,8 @@ namespace TmsPro.Infrastructure;
 
 public static class PostgresRegistration
 {
-    public static IServiceCollection AddPocPostgres(this IServiceCollection services, string runtimePassword)
+    public static IServiceCollection AddPocPostgres(this IServiceCollection services, string runtimePassword,
+        string database = "tmspro_poc01")
     {
         services.AddSingleton<NpgsqlDataSource>(_ =>
         {
@@ -13,7 +14,7 @@ public static class PostgresRegistration
             {
                 Host = "postgres",
                 Port = 5432,
-                Database = "tmspro_poc01",
+                Database = database,
                 Username = "tmspro_poc_runtime",
                 Password = runtimePassword,
                 SslMode = SslMode.Disable,

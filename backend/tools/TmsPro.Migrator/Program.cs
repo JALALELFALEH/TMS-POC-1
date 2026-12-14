@@ -1,10 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TmsPro.Infrastructure;
+using TmsPro.Infrastructure.Access;
 
-if (args is not [("tmspro_poc01" or "tmspro_poc01_p1_test")])
+if (args.Length is < 1 or > 2 ||
+    args[0] is not ("tmspro_poc01" or "tmspro_poc01_p1_test" or "tmspro_poc01_p2_test") ||
+    (args.Length == 2 && (args[1] != "seed" || args[0] == "tmspro_poc01_p1_test")))
 {
-    Console.Error.WriteLine("Specify tmspro_poc01 or tmspro_poc01_p1_test.");
+    Console.Error.WriteLine("Specify a POC database name and optionally 'seed' for the P2 database or primary POC.");
     return 2;
 }
 
@@ -38,6 +41,23 @@ await db.Database.MigrateAsync();
 foreach (var migration in await db.Database.GetAppliedMigrationsAsync())
 {
     Console.WriteLine($"Applied: {migration}");
+}
+
+if (args[0] != "tmspro_poc01_p1_test")
+{
+    var accessOptions = new DbContextOptionsBuilder<AccessDb>()
+        .UseNpgsql(connection.ConnectionString, provider =>
+            provider.MigrationsHistoryTable("__IdentityMigrationsHistory", "tmspro")).Options;
+    await using var access = new AccessDb(accessOptions);
+    await access.Database.MigrateAsync();
+    foreach (var migration in await access.Database.GetAppliedMigrationsAsync())
+    {
+        Console.WriteLine($"Applied: {migration}");
+    }
+    if (args.Length == 2)
+    {
+        await SeedAccounts.Run(connection.ConnectionString);
+    }
 }
 
 return 0;

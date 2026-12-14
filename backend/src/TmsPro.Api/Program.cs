@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TmsPro.Api;
+using TmsPro.Api.Access;
 using TmsPro.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,7 +14,14 @@ if (string.IsNullOrWhiteSpace(runtimePassword) || runtimePassword.Length < 32)
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.UseUtcTimestamp = true);
 builder.Services.AddProblemDetails();
-builder.Services.AddPocPostgres(runtimePassword);
+var database = builder.Configuration["PocDatabase:Name"] ?? "tmspro_poc01";
+if (database != "tmspro_poc01" &&
+    !(builder.Environment.IsDevelopment() && database == "tmspro_poc01_p2_test"))
+{
+    throw new InvalidOperationException("Database must be the primary POC or its isolated development test database.");
+}
+builder.Services.AddPocPostgres(runtimePassword, database);
+builder.AddAccess();
 builder.Services.AddSingleton<PostgresReadinessCheck>();
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadinessCheck>("postgres", timeout: TimeSpan.FromSeconds(3));
@@ -26,6 +34,7 @@ if (builder.Environment.IsDevelopment())
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAccess();
 
 if (app.Environment.IsDevelopment())
 {
@@ -48,6 +57,7 @@ app.MapGet("/health/ready", async (
     .Produces<HealthResponse>(StatusCodes.Status503ServiceUnavailable);
 
 app.MapGet("/api/v1/system/status", () => TypedResults.Ok(new SystemStatus("TMS-PRO POC-01", "ok")));
+app.MapAccessEndpoints();
 
 app.Run();
 

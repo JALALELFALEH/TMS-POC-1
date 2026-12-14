@@ -9,11 +9,13 @@
   <ItemGroup>
     <ProjectReference Include="../TmsPro.Modules/TmsPro.Modules.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="TmsPro.Migrator" />
+    <InternalsVisibleTo Include="TmsPro.Api" />
     <InternalsVisibleTo Include="TmsPro.Tenancy.IntegrationTests" />
   </ItemGroup>
 

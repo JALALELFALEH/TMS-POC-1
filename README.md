@@ -99,3 +99,5 @@ To reuse the same database, repeat the Compose `up` and Vite `dev` commands. Kee
 See the [architecture overview](docs/architecture/overview.md), [architecture decisions](docs/decisions/), [dependency versions and image pins](docs/architecture/dependencies.md), and [P0-B verification report](docs/reports/P0-B-report.md).
 
 P1 adds an explicitly applied migration for the tenant isolation foundation. See [P1 migration and verification](docs/architecture/p1-operations.md) and the [P1 report](docs/reports/P1-report.md). The local status page and P0 health endpoints do not require tenant context.
+
+For P2, use [authentication and tenancy operations](docs/architecture/p2-operations.md) before starting the updated API. Open `http://127.0.0.1:5173/#/login` to sign in or `http://127.0.0.1:5173/#/status` for the connectivity page. See the [P2 verification report](docs/reports/P2-report.md).

@@ -9,11 +9,16 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
       PocDatabase__RuntimePassword: "${POC_DB_RUNTIME_PASSWORD:?Set POC_DB_RUNTIME_PASSWORD in .env}"
+      PocAuth__AllowDevelopmentHttp: "true"
+      PocAuth__KeyDirectory: /var/lib/tmspro/keys
+      PocAuth__EnableIsolationEndpoints: "true"
     ports:
       - "127.0.0.1:5180:8080"
     networks:
       - host-access
       - database
+    volumes:
+      - api-keys:/var/lib/tmspro/keys
 
   postgres:
     image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
@@ -42,3 +47,4 @@ networks:
 
 volumes:
   postgres-data:
+  api-keys:
