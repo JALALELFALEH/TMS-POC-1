@@ -97,3 +97,5 @@ To reuse the same database, repeat the Compose `up` and Vite `dev` commands. Kee
 | Compose requires a missing variable | Populate the corresponding `.env` key and run `compose config --quiet`. The quiet form validates without displaying resolved secret values. |
 
 See the [architecture overview](docs/architecture/overview.md), [architecture decisions](docs/decisions/), [dependency versions and image pins](docs/architecture/dependencies.md), and [P0-B verification report](docs/reports/P0-B-report.md).
+
+P1 adds an explicitly applied migration for the tenant isolation foundation. See [P1 migration and verification](docs/architecture/p1-operations.md) and the [P1 report](docs/reports/P1-report.md). The local status page and P0 health endpoints do not require tenant context.

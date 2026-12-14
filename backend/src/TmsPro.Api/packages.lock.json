@@ -62,8 +62,12 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.EntityFrameworkCore": "[10.0.16, )",
-          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )"
+          "Npgsql.EntityFrameworkCore.PostgreSQL": "[10.0.4, )",
+          "TmsPro.Modules": "[1.0.0, )"
         }
+      },
+      "tmspro.modules": {
+        "type": "Project"
       }
     }
   }

@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -27,8 +26,11 @@ public static class PostgresRegistration
 
             return NpgsqlDataSource.Create(connection.ConnectionString);
         });
-        services.AddDbContext<PocDbContext>((provider, options) =>
-            options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()));
+        // P1 has no authenticated tenant resolution. A scoped operation from the API
+        // remains unassigned until a trusted P2 resolver supplies the identity.
+        services.AddScoped(_ => new TenantContext(null));
+        services.AddScoped(provider => new TenantOperation(
+            provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<TenantContext>()));
 
         return services;
     }
