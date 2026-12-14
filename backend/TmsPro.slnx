@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TmsPro.Api/TmsPro.Api.csproj" />
+    <Project Path="src/TmsPro.Infrastructure/TmsPro.Infrastructure.csproj" />
+    <Project Path="src/TmsPro.Modules/TmsPro.Modules.csproj" />
+  </Folder>
+</Solution>

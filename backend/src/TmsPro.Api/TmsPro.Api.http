@@ -1,0 +1,15 @@
+@api = http://127.0.0.1:5180
+
+GET {{api}}/health/live
+
+###
+
+GET {{api}}/health/ready
+
+###
+
+GET {{api}}/api/v1/system/status
+
+###
+
+GET {{api}}/openapi/v1.json
