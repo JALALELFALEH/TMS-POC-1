@@ -346,6 +346,73 @@ namespace TmsPro.Infrastructure.Access.Migrations
                     b.ToTable("user_roles", "tmspro");
                 });
 
+            modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BillingAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("CompanyName")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<long>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .UseCollation("C");
+
+                    b.Property<string>("TaxIdentifier")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "Reference")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CompanyName", "Id");
+
+                    b.HasIndex("TenantId", "IsActive", "Reference", "Id");
+
+                    b.ToTable("clients", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_clients_company_name", "length(btrim(\"CompanyName\")) > 0");
+
+                            t.HasCheckConstraint("ck_clients_reference", "(\"Reference\" COLLATE \"C\") ~ '^[A-Z0-9][A-Z0-9._-]*$'");
+
+                            t.HasCheckConstraint("ck_clients_version", " \"ConcurrencyVersion\" BETWEEN 1 AND 9007199254740991 ");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeatureDefinition", b =>
                 {
                     b.Property<Guid>("Id")
@@ -464,7 +531,7 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("tenant_features", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
+                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\r\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\r\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
 
                             t.HasCheckConstraint("ck_tenant_feature_version", "\"Version\" > 0");
                         });
@@ -585,6 +652,15 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
+                {
+                    b.HasOne("TmsPro.Modules.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

@@ -13,10 +13,16 @@ internal static class AccessPermissions
     internal const string RolesAssign = "roles.assign";
     internal const string RecordsRead = "isolation_records.read";
     internal const string RecordsCreate = "isolation_records.create";
+    internal const string ClientsRead = "clients.read";
+    internal const string ClientsCreate = "clients.create";
+    internal const string ClientsUpdate = "clients.update";
+    internal const string ClientsActivate = "clients.activate";
+    internal const string ClientsDeactivate = "clients.deactivate";
 
     internal static readonly string[] All =
     [
         Profile, UsersRead, UsersCreate, UsersUpdate, UsersDisable, RolesRead, RolesCreate,
         RolesUpdate, RolesAssign, RecordsRead, RecordsCreate,
+        ClientsRead, ClientsCreate, ClientsUpdate, ClientsActivate, ClientsDeactivate,
     ];
 }

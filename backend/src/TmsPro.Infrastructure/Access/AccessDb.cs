@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using TmsPro.Infrastructure.Customers;
+using TmsPro.Modules.Customers;
 using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Tenancy;
 
@@ -91,6 +93,8 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
     internal DbSet<FeatureDependency> FeatureDependencies => Set<FeatureDependency>();
     internal DbSet<FeaturePermission> FeaturePermissions => Set<FeaturePermission>();
     internal DbSet<TenantFeature> TenantFeatures => Set<TenantFeature>();
+    internal DbSet<Customer> Clients => Set<Customer>();
+    internal Guid? CustomerTenantId { get; set; }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -174,6 +178,8 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
             entity.HasIndex(row => new { row.TenantId, row.OccurredAt });
         });
         CommercialModel.Configure(model);
+        CustomerModel.Configure(model);
+        model.Entity<Customer>().HasQueryFilter(row => CustomerTenantId.HasValue && row.TenantId == CustomerTenantId);
     }
 
     [DbFunction("member_tenant_name", "tmspro")]

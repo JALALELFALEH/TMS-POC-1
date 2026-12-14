@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TmsPro.Api;
 using TmsPro.Api.Access;
+using TmsPro.Api.Customers;
 using TmsPro.Api.Features;
 using TmsPro.Infrastructure;
 
@@ -17,7 +18,7 @@ builder.Logging.AddJsonConsole(options => options.UseUtcTimestamp = true);
 builder.Services.AddProblemDetails();
 var database = builder.Configuration["PocDatabase:Name"] ?? "tmspro_poc01";
 if (database != "tmspro_poc01" &&
-    !(builder.Environment.IsDevelopment() && database is "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test"))
+    !(builder.Environment.IsDevelopment() && database is "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test" or "tmspro_poc01_p4a_test"))
 {
     throw new InvalidOperationException("Database must be the primary POC or its isolated development test database.");
 }
@@ -61,6 +62,7 @@ app.MapGet("/health/ready", async (
 app.MapGet("/api/v1/system/status", () => TypedResults.Ok(new SystemStatus("TMS-PRO POC-01", "ok")));
 app.MapAccessEndpoints();
 app.MapFeatureEndpoints();
+app.MapCustomerEndpoints();
 
 app.Run();
 
