@@ -12,6 +12,7 @@ services:
       PocAuth__AllowDevelopmentHttp: "true"
       PocAuth__KeyDirectory: /var/lib/tmspro/keys
       PocAuth__EnableIsolationEndpoints: "true"
+      PocFeatures__EnablePocAction: "true"
     ports:
       - "127.0.0.1:5180:8080"
     networks:

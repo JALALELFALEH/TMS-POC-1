@@ -358,9 +358,16 @@ public sealed class AccessTests : IAsyncDisposable
 
     private static NpgsqlDataSource Source(string role) => NpgsqlDataSource.Create(new NpgsqlConnectionStringBuilder
     {
-        Host = "postgres", Database = "tmspro_poc01_p2_test", Username = $"tmspro_poc_{role}",
+        Host = "postgres", Database = TestDatabase(), Username = $"tmspro_poc_{role}",
         Password = RequiredEnv($"POC_DB_{role.ToUpperInvariant()}_PASSWORD"), SslMode = SslMode.Disable,
     }.ConnectionString);
+
+    private static string TestDatabase() => Environment.GetEnvironmentVariable("POC_ACCESS_TEST_DATABASE") switch
+    {
+        null or "tmspro_poc01_p2_test" => "tmspro_poc01_p2_test",
+        "tmspro_poc01_p3_test" => "tmspro_poc01_p3_test",
+        _ => throw new InvalidOperationException("Use an isolated access test database."),
+    };
 
     private static async Task<object?> Sql(NpgsqlDataSource source, string sql, params object[] values)
     {

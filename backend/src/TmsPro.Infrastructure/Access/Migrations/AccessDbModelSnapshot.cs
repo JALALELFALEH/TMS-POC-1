@@ -173,6 +173,13 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
+                    b.Property<string>("FeatureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("NewValue")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -180,6 +187,9 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("PreviousValue")
+                        .HasColumnType("jsonb");
 
                     b.Property<Guid?>("TargetId")
                         .HasColumnType("uuid");
@@ -336,6 +346,130 @@ namespace TmsPro.Infrastructure.Access.Migrations
                     b.ToTable("user_roles", "tmspro");
                 });
 
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeatureDefinition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("ConfigurationSchemaVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsImplemented")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("features", "tmspro");
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeatureDependency", b =>
+                {
+                    b.Property<Guid>("FeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RequiredFeatureId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("FeatureId", "RequiredFeatureId");
+
+                    b.HasIndex("RequiredFeatureId");
+
+                    b.ToTable("feature_dependencies", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_feature_dependency_not_self", "\"FeatureId\" <> \"RequiredFeatureId\"");
+                        });
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeaturePermission", b =>
+                {
+                    b.Property<Guid>("FeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermissionCode")
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("FeatureId", "PermissionCode");
+
+                    b.HasIndex("PermissionCode");
+
+                    b.ToTable("feature_permissions", "tmspro");
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.TenantFeature", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FeatureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ConfigurationLimit")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ConfigurationSchemaVersion")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GrantedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("TenantId", "FeatureId");
+
+                    b.HasIndex("FeatureId");
+
+                    b.HasIndex("GrantedByUserId");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.ToTable("tenant_features", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
+
+                            t.HasCheckConstraint("ck_tenant_feature_version", "\"Version\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Tenancy.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -451,6 +585,63 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeatureDependency", b =>
+                {
+                    b.HasOne("TmsPro.Modules.FeatureManagement.FeatureDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Modules.FeatureManagement.FeatureDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RequiredFeatureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.FeaturePermission", b =>
+                {
+                    b.HasOne("TmsPro.Modules.FeatureManagement.FeatureDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Infrastructure.Access.Permission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.FeatureManagement.TenantFeature", b =>
+                {
+                    b.HasOne("TmsPro.Modules.FeatureManagement.FeatureDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Infrastructure.Access.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("GrantedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Modules.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Infrastructure.Access.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 #pragma warning restore 612, 618

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TmsPro.Api.Features;
 using TmsPro.Infrastructure.Access;
 
 namespace TmsPro.Api.Access;
@@ -123,7 +124,7 @@ internal static class AccessServices
         app.UseRateLimiter();
         app.Use(async (http, next) =>
         {
-            if (http.Request.Path.StartsWithSegments("/api/v1") &&
+            if (http.GetEndpoint() is not null && http.Request.Path.StartsWithSegments("/api/v1") &&
                 !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) &&
                 !HttpMethods.IsOptions(http.Request.Method))
             {
@@ -151,7 +152,8 @@ internal static class AccessServices
                 await Results.Problem(statusCode: problem.Status, title: problem.Message).ExecuteAsync(http);
             }
             catch (DbUpdateException exception) when (!http.Response.HasStarted &&
-                exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+                (exception is DbUpdateConcurrencyException ||
+                 exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }))
             {
                 await Results.Problem(statusCode: 409, title: "The operation conflicts with an existing item.").ExecuteAsync(http);
             }
@@ -220,7 +222,16 @@ internal sealed class AccessAuthorizationResult : IAuthorizationMiddlewareResult
     {
         if (result.Forbidden)
         {
-            await context.RequestServices.GetRequiredService<AccessRequests>().LogDenial(context);
+            var access = context.RequestServices.GetRequiredService<AccessRequests>();
+            var commercial = policy.Requirements.OfType<CommercialRequirement>().FirstOrDefault();
+            if (commercial is not null || context.Request.Path.StartsWithSegments("/api/v1/admin"))
+            {
+                await access.LogCommercialDenial(context, commercial?.Feature);
+            }
+            else
+            {
+                await access.LogDenial(context);
+            }
         }
         await fallback.HandleAsync(next, context, policy, result);
     }

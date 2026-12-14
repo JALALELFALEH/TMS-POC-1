@@ -2,8 +2,10 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using TmsPro.Api.Features;
 using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
+using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Tenancy;
 using static TmsPro.Infrastructure.Access.AccessPermissions;
 
@@ -134,22 +136,28 @@ internal static class TenantAdminEndpoints
             return Results.NoContent();
         });
 
-    private static Task<IResult> GetPermissions(HttpContext http, AccessRequests access) =>
-        access.InTenant(http, RolesRead, false, (_, _, effective, _) =>
-            Task.FromResult(Results.Ok(effective.Order(StringComparer.Ordinal))));
+    private static Task<IResult> GetPermissions(HttpContext http, AccessRequests access, FeatureStore features) =>
+        access.InTenant(http, RolesRead, false, async (_, tenant, effective, token) =>
+        {
+            var availability = await features.Read(tenant, token);
+            return Results.Ok(effective.Where(availability.IsDelegable).Order(StringComparer.Ordinal));
+        });
 
-    private static Task<IResult> ListRoles(HttpContext http, AccessDb db, AccessRequests access) =>
+    private static Task<IResult> ListRoles(HttpContext http, AccessDb db, AccessRequests access, FeatureStore features) =>
         access.InTenant(http, RolesRead, false, async (_, tenant, effective, token) =>
         {
             var roles = await db.Roles.Where(role => role.TenantId == tenant).OrderBy(role => role.Name).Take(100).ToListAsync(token);
             var roleIds = roles.Select(role => role.Id).ToArray();
             var grants = await db.RolePermissions.Where(link => link.TenantId == tenant && roleIds.Contains(link.RoleId))
                 .ToListAsync(token);
-            var delegable = grants.Where(link => effective.Contains(link.PermissionCode))
+            var availability = await features.Read(tenant, token);
+            var held = grants.Where(link => effective.Contains(link.PermissionCode))
                 .ToLookup(link => link.RoleId, link => link.PermissionCode);
             return Results.Ok(roles.Select(role => new
             {
-                role.Id, role.Name, role.IsAdministrator, permissions = delegable[role.Id],
+                role.Id, role.Name, role.IsAdministrator,
+                permissions = held[role.Id].Where(availability.IsDelegable),
+                unavailablePermissions = held[role.Id].Where(code => !availability.IsDelegable(code)),
             }));
         });
 
@@ -170,7 +178,7 @@ internal static class TenantAdminEndpoints
         });
 
     private static Task<IResult> ReplacePermissions(Guid id, ReplacePermissionsInput input,
-        HttpContext http, AccessDb db, AccessRequests access) =>
+        HttpContext http, AccessDb db, AccessRequests access, FeatureStore features) =>
         access.InTenant(http, RolesUpdate, true, async (scope, tenant, effective, token) =>
         {
             var role = await db.Roles.SingleOrDefaultAsync(row => row.TenantId == tenant && row.Id == id, token)
@@ -181,7 +189,7 @@ internal static class TenantAdminEndpoints
             {
                 throw new AccessProblem(403, "This role cannot be edited by the current user.");
             }
-            if (input.Permissions is null || input.Permissions.Length > All.Length || input.Permissions.Any(string.IsNullOrWhiteSpace))
+            if (input.Permissions is null || input.Permissions.Length > All.Length + 1 || input.Permissions.Any(string.IsNullOrWhiteSpace))
             {
                 throw new AccessProblem(400, "Invalid permission list.");
             }
@@ -190,8 +198,10 @@ internal static class TenantAdminEndpoints
             {
                 throw new AccessProblem(403, "Permission is outside your delegation authority.");
             }
-            db.RolePermissions.RemoveRange(existing.Where(row => !desired.Contains(row.PermissionCode)));
             var present = existing.Select(row => row.PermissionCode).ToHashSet(StringComparer.Ordinal);
+            var availability = await features.Read(tenant, token);
+            EnsureCommercialDelegation(desired.Except(present), availability);
+            db.RolePermissions.RemoveRange(existing.Where(row => !desired.Contains(row.PermissionCode)));
             db.RolePermissions.AddRange(desired.Except(present).Select(code => new TenantRolePermission
             {
                 TenantId = tenant, RoleId = id, PermissionCode = code,
@@ -202,7 +212,7 @@ internal static class TenantAdminEndpoints
         });
 
     private static Task<IResult> ReplaceRoles(Guid id, ReplaceRolesInput input,
-        HttpContext http, AccessDb db, AccessRequests access) =>
+        HttpContext http, AccessDb db, AccessRequests access, FeatureStore features) =>
         access.InTenant(http, RolesAssign, true, async (scope, tenant, effective, token) =>
         {
             var membership = await FindMembership(db, tenant, id, token);
@@ -232,12 +242,20 @@ internal static class TenantAdminEndpoints
             {
                 throw new AccessProblem(403, "Role grants are outside your delegation authority.");
             }
+            var present = existing.Select(row => row.RoleId).ToHashSet();
+            var addedRoles = desired.Except(present).ToArray();
+            if (addedRoles.Length > 0)
+            {
+                var addedGrants = await db.RolePermissions
+                    .Where(row => row.TenantId == tenant && addedRoles.Contains(row.RoleId))
+                    .Select(row => row.PermissionCode).Distinct().ToArrayAsync(token);
+                EnsureCommercialDelegation(addedGrants, await features.Read(tenant, token));
+            }
             if (!roles.Any(role => role.IsAdministrator))
             {
                 await ProtectLastAdministrator(db, tenant, id, token);
             }
             db.UserRoles.RemoveRange(existing.Where(row => !desired.Contains(row.RoleId)));
-            var present = existing.Select(row => row.RoleId).ToHashSet();
             db.UserRoles.AddRange(desired.Except(present).Select(role => new TenantUserRole
             {
                 TenantId = tenant, UserId = id, RoleId = role,
@@ -272,6 +290,14 @@ internal static class TenantAdminEndpoints
         text = text?.Trim();
         return !string.IsNullOrEmpty(text) && text.Length <= max
             ? text : throw new AccessProblem(400, "A required field is missing or too long.");
+    }
+
+    private static void EnsureCommercialDelegation(IEnumerable<string> permissions, FeatureAvailability availability)
+    {
+        if (permissions.Any(code => !availability.IsDelegable(code)))
+        {
+            throw new AccessProblem(403, "A commercial feature required by this assignment is unavailable.");
+        }
     }
 
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

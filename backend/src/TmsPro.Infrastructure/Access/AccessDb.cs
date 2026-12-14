@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Tenancy;
 
 namespace TmsPro.Infrastructure.Access;
@@ -71,6 +72,9 @@ internal sealed class AuditLog
     public DateTimeOffset OccurredAt { get; set; } = DateTimeOffset.UtcNow;
     public string Outcome { get; set; } = "";
     public string CorrelationId { get; set; } = "";
+    public string? FeatureCode { get; set; }
+    public string? PreviousValue { get; set; }
+    public string? NewValue { get; set; }
 }
 
 internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUserContext<ApplicationUser, Guid>(options)
@@ -83,6 +87,10 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
     internal DbSet<TenantUserRole> UserRoles => Set<TenantUserRole>();
     internal DbSet<AuthenticationSession> Sessions => Set<AuthenticationSession>();
     internal DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    internal DbSet<FeatureDefinition> Features => Set<FeatureDefinition>();
+    internal DbSet<FeatureDependency> FeatureDependencies => Set<FeatureDependency>();
+    internal DbSet<FeaturePermission> FeaturePermissions => Set<FeaturePermission>();
+    internal DbSet<TenantFeature> TenantFeatures => Set<TenantFeature>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -165,6 +173,7 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
             entity.Property(row => row.CorrelationId).HasMaxLength(128);
             entity.HasIndex(row => new { row.TenantId, row.OccurredAt });
         });
+        CommercialModel.Configure(model);
     }
 
     [DbFunction("member_tenant_name", "tmspro")]

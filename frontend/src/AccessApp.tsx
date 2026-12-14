@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import StatusPage from './StatusPage'
 import { api, ApiError, type Member, type Role, type Session, type Tenant } from './accessApi'
+import { PlatformPage, TenantFeatures } from './CommercialPages'
+import './commercial.css'
 
 export function AccessApp() {
   const [route, setRoute] = useState(window.location.hash)
@@ -100,6 +102,7 @@ export function AccessApp() {
       {session ? <>
         <a href="#/dashboard">Dashboard</a>
         {canAdmin && <a href="#/admin">Tenant administration</a>}
+        {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform">Platform administration</a>}
         <button type="button" disabled={busy} onClick={() => { void logout() }}>Sign out</button>
       </> : <a href="#/login">Sign in</a>}
     </nav>
@@ -127,11 +130,16 @@ export function AccessApp() {
                 </select>
               </div>}
             </header>
-            {route === '#/unauthorized' || (route === '#/admin' && !canAdmin)
+            {route === '#/unauthorized' || (route === '#/admin' && !canAdmin) ||
+             (route.startsWith('#/platform') && session.platformRole !== 'PlatformSuperAdmin')
               ? <section><h1>Access denied</h1><p>You do not have permission to view this page.</p><a href="#/dashboard">Return to dashboard</a></section>
+              : route.startsWith('#/platform')
+                ? <PlatformPage key={route} route={route} onFailure={failure} />
               : route === '#/admin'
                 ? <AdminPanel key={`${session.tenant?.id}:${session.permissions.join(',')}`} session={session} onFailure={failure} />
-                : <section><h1>Dashboard</h1><p>{session.tenant ? 'Your enterprise session is active.' : 'No active enterprise session.'}</p></section>}
+                : <section><h1>Dashboard</h1><p>{session.tenant ? 'Your enterprise session is active.' : 'No active enterprise session.'}</p>
+                    {session.tenant && <TenantFeatures key={session.tenant.id} onFailure={failure} />}
+                  </section>}
           </>}
         {message && <p role="alert">{message}</p>}
       </main>}
@@ -192,7 +200,8 @@ function AdminPanel({ session, onFailure }: { session: Session; onFailure: (erro
             void mutate(`/users/${member.id}/roles`, 'PUT', { roleIds: new FormData(event.currentTarget).getAll('role') })
           }}>
             <label>Assigned roles<select multiple name="role" defaultValue={member.roleIds}>
-              {roles.map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
+              {roles.map(role => <option key={role.id} value={role.id}
+                disabled={role.unavailablePermissions.length > 0 && !member.roleIds.includes(role.id)}>{role.name}</option>)}
             </select></label>
             <button disabled={saving}>Save roles</button>
           </form>}
@@ -216,9 +225,10 @@ function AdminPanel({ session, onFailure }: { session: Session; onFailure: (erro
       {roles.map(role => <section key={role.id}>
         <h3>{role.name}</h3>
         {!role.isAdministrator && session.permissions.includes('roles.update')
-          ? <form key={role.permissions.join(',')} aria-label={`Permissions for ${role.name}`} onSubmit={event => {
+          ? <form key={`${role.permissions.join(',')}:${role.unavailablePermissions.join(',')}`} aria-label={`Permissions for ${role.name}`} onSubmit={event => {
             event.preventDefault()
-            void mutate(`/roles/${role.id}/permissions`, 'PUT', { permissions: new FormData(event.currentTarget).getAll('permission') })
+            const permissions = new FormData(event.currentTarget).getAll('permission')
+            void mutate(`/roles/${role.id}/permissions`, 'PUT', { permissions: [...permissions, ...role.unavailablePermissions] })
           }}>
             <fieldset>
               <legend>Delegable permissions</legend>
@@ -227,6 +237,8 @@ function AdminPanel({ session, onFailure }: { session: Session; onFailure: (erro
                 {permission}
               </label>)}
             </fieldset>
+            {role.unavailablePermissions.length > 0 &&
+              <p>Stored but unavailable: {role.unavailablePermissions.join(', ')}</p>}
             <button disabled={saving}>Save permissions</button>
           </form> : <p>{role.permissions.join(', ') || 'No delegable permissions'}</p>}
       </section>)}

@@ -101,3 +101,5 @@ See the [architecture overview](docs/architecture/overview.md), [architecture de
 P1 adds an explicitly applied migration for the tenant isolation foundation. See [P1 migration and verification](docs/architecture/p1-operations.md) and the [P1 report](docs/reports/P1-report.md). The local status page and P0 health endpoints do not require tenant context.
 
 For P2, use [authentication and tenancy operations](docs/architecture/p2-operations.md) before starting the updated API. Open `http://127.0.0.1:5173/#/login` to sign in or `http://127.0.0.1:5173/#/status` for the connectivity page. See the [P2 verification report](docs/reports/P2-report.md).
+
+For P3, see [commercial control-plane operations](docs/architecture/p3-operations.md) before deploying the updated API. Platform administrators use `http://127.0.0.1:5173/#/platform`. See the [P3 verification report](docs/reports/P3-report.md).

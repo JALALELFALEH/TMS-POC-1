@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
 
 if (args.Length is < 1 or > 2 ||
-    args[0] is not ("tmspro_poc01" or "tmspro_poc01_p1_test" or "tmspro_poc01_p2_test") ||
+    args[0] is not ("tmspro_poc01" or "tmspro_poc01_p1_test" or "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test") ||
     (args.Length == 2 && (args[1] != "seed" || args[0] == "tmspro_poc01_p1_test")))
 {
     Console.Error.WriteLine("Specify a POC database name and optionally 'seed' for the P2 database or primary POC.");
@@ -49,7 +50,15 @@ if (args[0] != "tmspro_poc01_p1_test")
         .UseNpgsql(connection.ConnectionString, provider =>
             provider.MigrationsHistoryTable("__IdentityMigrationsHistory", "tmspro")).Options;
     await using var access = new AccessDb(accessOptions);
-    await access.Database.MigrateAsync();
+    if (args[0] == "tmspro_poc01_p2_test")
+    {
+        await access.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>()
+            .MigrateAsync("20261214135043_IdentityAndAccess");
+    }
+    else
+    {
+        await access.Database.MigrateAsync();
+    }
     foreach (var migration in await access.Database.GetAppliedMigrationsAsync())
     {
         Console.WriteLine($"Applied: {migration}");

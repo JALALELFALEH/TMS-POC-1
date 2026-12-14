@@ -14,7 +14,9 @@ export type Member = {
   accountActive: boolean
   roleIds: string[]
 }
-export type Role = { id: string; name: string; isAdministrator: boolean; permissions: string[] }
+export type Role = {
+  id: string; name: string; isAdministrator: boolean; permissions: string[]; unavailablePermissions: string[]
+}
 
 export class ApiError extends Error {
   readonly status: number

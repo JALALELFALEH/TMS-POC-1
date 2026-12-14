@@ -67,10 +67,14 @@ internal sealed class AccessRequests(AccessDb db)
         return grants.ToHashSet(StringComparer.Ordinal);
     }
 
-    internal async Task<T> InTenant<T>(HttpContext http, string permission, bool write,
+    internal async Task<T> InTenant<T>(HttpContext http, string? permission, bool write,
         Func<VerifiedAccess, Guid, HashSet<string>, CancellationToken, Task<T>> work)
     {
         var scope = Require(http);
+        if (scope.Tenant is null)
+        {
+            throw new AccessProblem(403, "An active tenant membership is required.");
+        }
         var tenant = scope.Context.RequireTenant();
         var token = http.RequestAborted;
         await using var transaction = await db.Database.BeginTransactionAsync(token);
@@ -85,7 +89,7 @@ internal sealed class AccessRequests(AccessDb db)
         }
         await AccessScope.SetTenant(db, tenant, token);
         var effective = await EffectivePermissions(tenant, scope.UserId, token);
-        if (!effective.Contains(permission))
+        if (permission is not null && !effective.Contains(permission))
         {
             throw new AccessProblem(403, "Insufficient permission.");
         }
@@ -122,6 +126,21 @@ internal sealed class AccessRequests(AccessDb db)
             target = routeId;
         }
         Audit(http, "authorization.deny", "denied", target);
+        await db.SaveChangesAsync(http.RequestAborted);
+    }
+
+    internal async Task LogCommercialDenial(HttpContext http, string? feature)
+    {
+        db.ChangeTracker.Clear();
+        var scope = http.Features.Get<VerifiedAccess>();
+        var tenant = Guid.TryParse(http.GetRouteValue("id")?.ToString(), out var requested)
+            ? requested : scope?.Tenant?.Id;
+        db.AuditLogs.Add(new AuditLog
+        {
+            ActorId = scope?.UserId, TenantId = tenant, TargetId = tenant,
+            FeatureCode = feature, Action = "commercial.authorization.deny", Outcome = "denied",
+            CorrelationId = http.TraceIdentifier[..Math.Min(128, http.TraceIdentifier.Length)],
+        });
         await db.SaveChangesAsync(http.RequestAborted);
     }
 }
