@@ -1,4 +1,5 @@
 using TmsPro.Modules.Invoicing;
+using TmsPro.Modules.Payments;
 
 namespace TmsPro.Modules.FeatureManagement;
 
@@ -62,6 +63,7 @@ public sealed class FeatureAvailability(
 
     public bool IsDelegable(string permission)
     {
+        if (permission == PaymentPolicy.Create) return Allows(permission, PaymentPolicy.Feature);
         if (permission == PocPermission)
         {
             return Allows(permission, PocFeature);

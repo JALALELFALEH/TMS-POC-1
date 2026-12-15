@@ -69,7 +69,7 @@ internal sealed class AccessRequests(AccessDb db)
     }
 
     internal async Task<T> InTenant<T>(HttpContext http, string? permission, bool write,
-        Func<VerifiedAccess, Guid, HashSet<string>, CancellationToken, Task<T>> work)
+        Func<VerifiedAccess, Guid, HashSet<string>, CancellationToken, Task<T>> work, bool sharedTenantLock = false)
     {
         var scope = Require(http);
         if (scope.Tenant is null)
@@ -79,7 +79,13 @@ internal sealed class AccessRequests(AccessDb db)
         var tenant = scope.Context.RequireTenant();
         var token = http.RequestAborted;
         await using var transaction = await db.Database.BeginTransactionAsync(token);
-        if (write)
+        if (write && sharedTenantLock)
+        {
+            // Allow independent postings, but exclude tenant grant and membership changes.
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_catalog.pg_advisory_xact_lock_shared(pg_catalog.hashtextextended({tenant.ToString("D")}, 2712))", token);
+        }
+        else if (write)
         {
             await AccessScope.LockTenant(db, tenant, token);
         }

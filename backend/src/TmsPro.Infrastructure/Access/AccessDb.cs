@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TmsPro.Infrastructure.Customers;
 using TmsPro.Infrastructure.Invoices;
+using TmsPro.Infrastructure.Payments;
+using TmsPro.Modules.Payments;
 using TmsPro.Modules.Customers;
 using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Invoicing;
@@ -101,6 +103,9 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
     internal DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     internal DbSet<InvoiceReceipt> InvoiceReceipts => Set<InvoiceReceipt>();
     internal Guid? InvoiceTenantId { get; set; }
+    internal DbSet<Payment> Payments => Set<Payment>();
+    internal DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
+    internal Guid? PaymentTenantId { get; set; }
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -186,6 +191,9 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
         CommercialModel.Configure(model);
         CustomerModel.Configure(model);
         InvoiceModel.Configure(model);
+        PaymentModel.Configure(model);
+        model.Entity<Payment>().HasQueryFilter(row => PaymentTenantId.HasValue && row.TenantId == PaymentTenantId);
+        model.Entity<PaymentReceipt>().HasQueryFilter(row => PaymentTenantId.HasValue && row.TenantId == PaymentTenantId);
         model.Entity<Customer>().HasQueryFilter(row => CustomerTenantId.HasValue && row.TenantId == CustomerTenantId);
         model.Entity<Invoice>().HasQueryFilter(row => InvoiceTenantId.HasValue && row.TenantId == InvoiceTenantId);
         model.Entity<InvoiceLine>().HasQueryFilter(row => InvoiceTenantId.HasValue && row.TenantId == InvoiceTenantId);

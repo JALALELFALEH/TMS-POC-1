@@ -408,6 +408,43 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TmsPro.Infrastructure.Payments.PaymentReceipt", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("PaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("WasPartial")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("TenantId", "ActorId", "Key");
+
+                    b.HasIndex("TenantId", "PaymentId")
+                        .IsUnique();
+
+                    b.ToTable("payment_idempotency", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_receipt", " (\"Key\" COLLATE \"C\") ~ '^[A-Za-z0-9._~-]{16,128}$' AND octet_length(\"Fingerprint\") = 32 ");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -747,6 +784,70 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TmsPro.Modules.Payments.Payment", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "CreatedByUserId");
+
+                    b.HasIndex("TenantId", "PaymentDate", "Id")
+                        .IsDescending(false, true, false);
+
+                    b.HasIndex("TenantId", "InvoiceId", "PaymentDate", "Id")
+                        .IsDescending(false, false, true, false);
+
+                    b.ToTable("payments", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_amount", " \"Amount\" > 0 AND \"Amount\" <= 199999999780000 ");
+
+                            t.HasCheckConstraint("ck_payment_currency", " \"Currency\" = 'MAD' ");
+
+                            t.HasCheckConstraint("ck_payment_date", " \"PaymentDate\" BETWEEN DATE '2000-01-01' AND DATE '2099-12-31' ");
+
+                            t.HasCheckConstraint("ck_payment_method", " \"PaymentMethod\" IN ('Cash','BankTransfer','Cheque','Card','Other') ");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Tenancy.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -889,6 +990,15 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TmsPro.Infrastructure.Payments.PaymentReceipt", b =>
+                {
+                    b.HasOne("TmsPro.Modules.Payments.Payment", null)
+                        .WithOne()
+                        .HasForeignKey("TmsPro.Infrastructure.Payments.PaymentReceipt", "TenantId", "PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
                 {
                     b.HasOne("TmsPro.Modules.Tenancy.Tenant", null)
@@ -979,6 +1089,21 @@ namespace TmsPro.Infrastructure.Access.Migrations
                 {
                     b.HasOne("TmsPro.Modules.Invoicing.Invoice", null)
                         .WithMany("Lines")
+                        .HasForeignKey("TenantId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Payments.Payment", b =>
+                {
+                    b.HasOne("TmsPro.Infrastructure.Access.TenantMembership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Modules.Invoicing.Invoice", null)
+                        .WithMany()
                         .HasForeignKey("TenantId", "InvoiceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

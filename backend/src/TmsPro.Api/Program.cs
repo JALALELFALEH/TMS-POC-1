@@ -4,6 +4,7 @@ using TmsPro.Api.Access;
 using TmsPro.Api.Customers;
 using TmsPro.Api.Features;
 using TmsPro.Api.Invoices;
+using TmsPro.Api.Payments;
 using TmsPro.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -19,7 +20,7 @@ builder.Logging.AddJsonConsole(options => options.UseUtcTimestamp = true);
 builder.Services.AddProblemDetails();
 var database = builder.Configuration["PocDatabase:Name"] ?? "tmspro_poc01";
 if (database != "tmspro_poc01" &&
-    !(builder.Environment.IsDevelopment() && database is "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test" or "tmspro_poc01_p4a_test" or "tmspro_poc01_p4b_test"))
+    !(builder.Environment.IsDevelopment() && database is "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test" or "tmspro_poc01_p4a_test" or "tmspro_poc01_p4b_test" or "tmspro_poc01_p5a_test"))
 {
     throw new InvalidOperationException("Database must be the primary POC or its isolated development test database.");
 }
@@ -27,6 +28,7 @@ builder.Services.AddPocPostgres(runtimePassword, database);
 builder.AddAccess();
 builder.AddFeatures();
 builder.Services.AddScoped<InvoiceOperations>();
+builder.Services.AddScoped<PaymentOperations>();
 builder.Services.AddSingleton<PostgresReadinessCheck>();
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresReadinessCheck>("postgres", timeout: TimeSpan.FromSeconds(3));
@@ -66,6 +68,7 @@ app.MapAccessEndpoints();
 app.MapFeatureEndpoints();
 app.MapCustomerEndpoints();
 app.MapInvoiceEndpoints();
+app.MapPaymentEndpoints();
 
 app.Run();
 
