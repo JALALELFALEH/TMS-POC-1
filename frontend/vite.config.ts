@@ -28,16 +28,17 @@ function tenantProxy(target: string, namespace: string): ProxyOptions {
 }
 const p4cProxy = tenantProxy('http://127.0.0.1:5481', 'p4c')
 const p5bProxy = tenantProxy('http://127.0.0.1:5680', 'p5b')
+const p6Proxy = tenantProxy('http://127.0.0.1:5780', 'p6')
 
 export default defineConfig(({ mode }) => ({
   plugins: [react()],
   server: {
     host: '127.0.0.1',
-    port: mode === 'p4c' ? 5490 : mode === 'p5b' ? 5690 : test ? 5174 : 5173,
+    port: mode === 'p6' ? 5790 : mode === 'p4c' ? 5490 : mode === 'p5b' ? 5690 : test ? 5174 : 5173,
     strictPort: true,
     proxy: {
-      '/api': mode === 'p4c' ? p4cProxy : mode === 'p5b' ? p5bProxy : api,
-      '/health': mode === 'p4c' ? p4cProxy : mode === 'p5b' ? p5bProxy : api,
+      '/api': mode === 'p6' ? p6Proxy : mode === 'p4c' ? p4cProxy : mode === 'p5b' ? p5bProxy : api,
+      '/health': mode === 'p6' ? p6Proxy : mode === 'p4c' ? p4cProxy : mode === 'p5b' ? p5bProxy : api,
     },
   },
   preview: {

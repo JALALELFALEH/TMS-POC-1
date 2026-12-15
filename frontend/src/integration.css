@@ -1,0 +1,53 @@
+.p6-app .biz-nav {
+  gap: .5rem 1rem;
+  margin-block-start: 0;
+}
+
+.p6-app .biz-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.p6-app .session-summary {
+  border: 1px solid var(--biz-line);
+  background: var(--biz-subtle);
+  border-radius: .5rem;
+  padding: .6rem .85rem;
+}
+
+.p6-app .session-summary :is(p, div, select),
+.p6-app fieldset {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.p6-app :is(a, button, input, select, textarea):focus-visible {
+  outline: 3px solid #b45309;
+  outline-offset: 3px;
+}
+
+.p6-app .p6-skip:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.p6-app .p6-skip:focus {
+  display: inline-block;
+  margin: .75rem;
+  padding: .5rem;
+}
+
+.p6-app .p6-feedback :is(button, a) { margin-inline-end: 1rem; }
+.p6-app .commercial-table { max-inline-size: 100%; overflow-x: auto; }
+
+@media (max-width: 32rem) {
+  .p6-app .biz-nav,
+  .p6-app .biz-shell { width: calc(100% - 1rem); }
+  .p6-app .session-summary > div { flex-wrap: wrap; }
+  .p6-app .biz-nav { column-gap: .7rem; }
+}

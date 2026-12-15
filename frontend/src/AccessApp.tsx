@@ -3,10 +3,12 @@ import StatusPage from './StatusPage'
 import { api, ApiError, type Member, type Role, type Session, type Tenant } from './accessApi'
 import { PlatformPage, TenantFeatures } from './CommercialPages'
 import { BusinessArea } from './business/BusinessArea'
-import { withTenantLock } from './business/contracts'
+import { businessWrite, withTenantLock } from './business/contracts'
 import './commercial.css'
+import './integration.css'
 
-const p4c = ['p4c', 'p5b'].includes(import.meta.env.MODE) || import.meta.env.PROD
+const integrated = import.meta.env.MODE === 'p6' || import.meta.env.PROD
+const p4c = integrated || ['p4c', 'p5b'].includes(import.meta.env.MODE)
 
 export function AccessApp() {
   const [route, setRoute] = useState(window.location.hash)
@@ -16,45 +18,87 @@ export function AccessApp() {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [switching, setSwitching] = useState(false)
+  const [serviceUnavailable, setServiceUnavailable] = useState(false)
+  const [checkingAccess, setCheckingAccess] = useState(false)
+  const [accessRevision, setAccessRevision] = useState(0)
+  const [expired, setExpired] = useState(false)
   const generation = useRef(0)
+  const hadSession = useRef(false)
 
   const refresh = useCallback(async () => {
     const request = ++generation.current
+    if (integrated) setCheckingAccess(true)
     try {
-      const current = await api<Session>('/auth/me')
-      const available = await api<Tenant[]>('/auth/tenants')
+      const options = integrated ? { signal: AbortSignal.timeout(5000) } : undefined
+      const current = await api<Session>('/auth/me', 'GET', undefined, options)
+      const available = await api<Tenant[]>('/auth/tenants', 'GET', undefined, options)
       if (request === generation.current) {
+        hadSession.current = true
         setSession(current)
         setTenants(available)
+        setServiceUnavailable(false)
+        setExpired(false)
       }
     } catch (error) {
       if (request !== generation.current) return
-      setSession(null)
-      setTenants([])
-      if (!(error instanceof ApiError && error.status === 401)) setMessage('Cannot reach the account service.')
+      const unauthorized = error instanceof ApiError && error.status === 401
+      if (integrated && !unauthorized) {
+        setServiceUnavailable(true)
+      } else {
+        setSession(null)
+        setTenants([])
+        setServiceUnavailable(false)
+        if (integrated && hadSession.current) setExpired(true)
+        hadSession.current = false
+        if (!unauthorized) setMessage('Cannot reach the account service.')
+      }
     } finally {
-      if (request === generation.current) setInitial(false)
+      if (request === generation.current) {
+        setInitial(false)
+        setCheckingAccess(false)
+      }
     }
   }, [])
 
   useEffect(() => {
-    const onRoute = () => { setRoute(window.location.hash); setMessage('') }
+    const onRoute = () => {
+      const hash = window.location.hash
+      setRoute(hash)
+      setMessage('')
+      if (integrated && hadSession.current && hash && hash !== '#/status') void refresh()
+    }
+    const onFocus = () => { if (hadSession.current) void refresh() }
     window.addEventListener('hashchange', onRoute)
+    if (integrated) window.addEventListener('focus', onFocus)
     queueMicrotask(() => { void refresh() })
-    return () => window.removeEventListener('hashchange', onRoute)
+    return () => {
+      window.removeEventListener('hashchange', onRoute)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [refresh])
+
+  useEffect(() => {
+    if (integrated && route) document.getElementById('app-content')?.focus()
+  }, [route])
 
   const failure = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
       generation.current++
+      hadSession.current = false
       setSession(null)
       setTenants([])
+      if (integrated) {
+        setExpired(true)
+        setCheckingAccess(false)
+      }
       window.location.hash = '#/login'
     } else if (error instanceof ApiError && error.status === 403) {
       void refresh()
       window.location.hash = '#/unauthorized'
     } else if (error instanceof ApiError && error.status === 409) {
       setMessage('This change conflicts with an existing account, role, or administrator requirement.')
+    } else if (integrated && (!(error instanceof ApiError) || error.status >= 500)) {
+      setServiceUnavailable(true)
     } else {
       setMessage('The request could not be completed. Check your input and try again.')
     }
@@ -73,6 +117,10 @@ export function AccessApp() {
       window.location.hash = '#/dashboard'
     } catch (error) {
       form.querySelector<HTMLInputElement>('input[type=password]')?.select()
+      if (integrated && (!(error instanceof ApiError) || error.status >= 500)) {
+        setServiceUnavailable(true)
+        return
+      }
       setMessage(error instanceof ApiError && error.status === 429
         ? 'Too many attempts. Try again later.' : 'Unable to sign in with those credentials.')
     } finally {
@@ -102,8 +150,11 @@ export function AccessApp() {
     try {
       await api('/auth/logout', 'POST')
       generation.current++
+      hadSession.current = false
       setSession(null)
       setTenants([])
+      setExpired(false)
+      setCheckingAccess(false)
       window.location.hash = '#/login'
     } catch (error) {
       failure(error)
@@ -115,28 +166,41 @@ export function AccessApp() {
   const canAdmin = session?.permissions.some(code => code.startsWith('users.') || code.startsWith('roles.')) ?? false
   const business = p4c && /^#\/(?:clients|invoices|payments)(?:[/?]|$)/.test(route)
   const has = (code: string) => session?.permissions.includes(code)
-  return <>
+  const tenantNavigation = session?.tenant && (!integrated || !switching)
+  const current = (name: string) => integrated && (route === name || route.startsWith(`${name}/`)) ? 'page' : undefined
+  return <div className={integrated ? 'p6-app' : undefined} lang={integrated ? 'fr' : undefined}>
+    {integrated && <a className="p6-skip" href="#app-content" onClick={event => {
+      event.preventDefault()
+      document.getElementById('app-content')?.focus()
+    }}>Aller au contenu</a>}
     <nav className={`access-nav${p4c ? ' biz-nav' : ''}`} aria-label="Application">
       {p4c && <strong className="biz-brand">TMS<span>·</span>PRO</strong>}
-      <a href="#/status">{p4c ? 'État du système' : 'System status'}</a>
-      {session ? <>
-        <a href="#/dashboard">{p4c ? 'Tableau de bord' : 'Dashboard'}</a>
-        {p4c && session.tenant && (has('clients.read') || has('clients.create')) &&
+      <a href="#/status" aria-current={current('#/status')}>{p4c ? 'État du système' : 'System status'}</a>
+      {session && !serviceUnavailable ? <>
+        <a href="#/dashboard" aria-current={current('#/dashboard')}>{p4c ? 'Tableau de bord' : 'Dashboard'}</a>
+        {p4c && tenantNavigation && (has('clients.read') || has('clients.create')) &&
           <a href={has('clients.read') ? '#/clients' : '#/clients/new'} aria-current={route.startsWith('#/clients') ? 'page' : undefined}>Clients</a>}
-        {p4c && session.tenant && (has('invoices.read') || has('invoices.create')) &&
+        {p4c && tenantNavigation && (has('invoices.read') || has('invoices.create')) &&
           <a href={has('invoices.read') ? '#/invoices' : '#/invoices/new'} aria-current={route.startsWith('#/invoices') ? 'page' : undefined}>Factures</a>}
-        {p4c && session.tenant && has('payments.read') &&
+        {p4c && tenantNavigation && has('payments.read') &&
           <a href="#/payments" aria-current={route.startsWith('#/payments') ? 'page' : undefined}>Règlements</a>}
-        {canAdmin && <a href="#/admin">{p4c ? 'Administration de l’entreprise' : 'Tenant administration'}</a>}
-        {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform">{p4c ? 'Administration plateforme' : 'Platform administration'}</a>}
+        {canAdmin && (!integrated || tenantNavigation) && <a href="#/admin" aria-current={current('#/admin')}>{p4c ? 'Administration de l’entreprise' : 'Tenant administration'}</a>}
+        {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform" aria-current={current('#/platform')}>{p4c ? 'Administration plateforme' : 'Platform administration'}</a>}
         <button type="button" disabled={busy} onClick={() => { void logout() }}>{p4c ? 'Déconnexion' : 'Sign out'}</button>
-      </> : <a href="#/login">{p4c ? 'Connexion' : 'Sign in'}</a>}
+      </> : !serviceUnavailable && <a href="#/login" aria-current={current('#/login')}>{p4c ? 'Connexion' : 'Sign in'}</a>}
     </nav>
     {(!route || route === '#/status') ? <StatusPage /> :
-      <main className={`access-page${p4c ? ' biz-shell' : ''}`}>
+      <main className={`access-page${p4c ? ' biz-shell' : ''}`} id={integrated ? 'app-content' : undefined} tabIndex={integrated ? -1 : undefined}>
         {initial ? <p role="status">{p4c ? 'Vérification de la session…' : 'Checking session…'}</p> :
+          serviceUnavailable ? <section className="p6-feedback" aria-labelledby="p6-unavailable">
+            <h1 id="p6-unavailable">Service indisponible</h1>
+            <p role="alert">Les données de l’entreprise sont masquées tant que la session ne peut pas être vérifiée. Aucune écriture n’est relancée.</p>
+            <button type="button" disabled={checkingAccess} onClick={() => { void refresh() }}>Vérifier la connexion</button>
+            <a href="#/status">Consulter l’état du système</a>
+          </section> :
           !session ? <section>
             <h1>{p4c ? 'Connexion' : 'Sign in'}</h1>
+            {integrated && expired && <p role="status">Votre session a expiré. Reconnectez-vous pour continuer.</p>}
             {route !== '#/login' && <p>{p4c ? 'Connectez-vous pour continuer.' : 'Sign in to continue.'}</p>}
             <form onSubmit={event => { void login(event) }}>
               <label>Email <input name="email" type="email" autoComplete="username" required maxLength={256} /></label>
@@ -155,23 +219,25 @@ export function AccessApp() {
                   {tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
                 </select>
               </div>}
+              {integrated && <button type="button" disabled={checkingAccess || busy}
+                onClick={() => { void refresh().then(() => setAccessRevision(value => value + 1)) }}>Actualiser mes accès</button>}
             </header>
-            {business ? switching ? <p role="status">Changement d’entreprise…</p> :
-              <BusinessArea key={`${session.id}:${session.tenant?.id}:${route}`} session={session} route={route} refresh={refresh} onExpired={failure} /> :
+            {(integrated || business) && switching ? <p role="status">Changement d’entreprise…</p> :
+              business ? <BusinessArea key={`${session.id}:${session.tenant?.id}:${route}`} session={session} route={route} refresh={refresh} onExpired={failure} shellRefresh={integrated} accessRevision={accessRevision} /> :
              route === '#/unauthorized' || (route === '#/admin' && !canAdmin) ||
              (route.startsWith('#/platform') && session.platformRole !== 'PlatformSuperAdmin')
               ? <section><h1>Access denied</h1><p>You do not have permission to view this page.</p><a href="#/dashboard">Return to dashboard</a></section>
               : route.startsWith('#/platform')
                 ? <PlatformPage key={route} route={route} onFailure={failure} />
               : route === '#/admin'
-                ? <AdminPanel key={`${session.tenant?.id}:${session.permissions.join(',')}`} session={session} onFailure={failure} />
+                 ? <AdminPanel key={`${session.id}:${session.tenant?.id}:${session.permissions.join(',')}`} session={session} onFailure={failure} />
                  : <section><h1>{p4c ? 'Tableau de bord' : 'Dashboard'}</h1><p>{p4c ? session.tenant ? 'Votre session entreprise est active.' : 'Aucune entreprise active.' : session.tenant ? 'Your enterprise session is active.' : 'No active enterprise session.'}</p>
                     {session.tenant && <TenantFeatures key={session.tenant.id} onFailure={failure} />}
                   </section>}
           </>}
         {message && <p role="alert">{message}</p>}
       </main>}
-  </>
+  </div>
 }
 
 function AdminPanel({ session, onFailure }: { session: Session; onFailure: (error: unknown) => void }) {
@@ -201,7 +267,8 @@ function AdminPanel({ session, onFailure }: { session: Session; onFailure: (erro
   async function mutate(path: string, method: string, body?: unknown, form?: HTMLFormElement) {
     setSaving(true)
     try {
-      await api(path, method, body)
+      if (integrated && session.tenant) await businessWrite({ actor: session.id, tenant: session.tenant.id }, path, method, body)
+      else await api(path, method, body)
       form?.reset()
       await load()
     } catch (error) {

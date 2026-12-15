@@ -119,3 +119,25 @@ Uncommitted and unpushed on `4051d60f9f206ee29b82cadcb3bc383228e5fefa`:
 ```
 
 All logs, dumps, TRX files and screenshots are under ignored `.git/p5b/`; no evidence or secret was added to tracked source.
+
+## Final acceptance on the published checkpoint — 2026-12-15
+
+**PASS for the isolated local POC: 345/345 accepted, zero failures or skips in the accepted runs.** The original preflight, failed runs and resolutions above are retained. Published `main` and `origin/main` were both `56a5fdf61521d4c77ffa962f97ab45332dbd0756` in the clean Windows checkout `C:\TMS-ERP\TMS-POC-1`. That commit already contains all 14 approved P5-B frontend/test/documentation paths; its parent is P5-A `4051d60`. There is no backend diff between the two. No second feature commit, empty commit, history rewrite or push was needed.
+
+The 172 pre-P5 integrations were not documented as post-change results in the original handoff. They were therefore rebuilt from the published tree and run serially against PostgreSQL 18.7 with the P5 migrations and the published API in a new `tms-pro-poc-01-p5-final-56a5fdf` project. The runner used pinned Linux SDK `10.0.405`, private test databases and aliases, a new fixture seed, and the original test assertions. Unused fixture APIs were stopped before the customer suite. IV48 retained its authenticated session through an API restart; for IV49 the runner observed the real in-transaction waiter before stopping only the new project's database, obtained `500` and health `200/503/200`, restored the same database/volume, and the test recovered with the original key.
+
+| Suite | Accepted | Evidence |
+|---|---:|---|
+| Invoice unit | 37/37 | Fresh `TmsPro.Invoicing.UnitTests.trx`; agrees with original post-change report |
+| Payment unit | 18/18 | Fresh `TmsPro.Payments.UnitTests.trx`; agrees with original post-change report |
+| P1–P4 integrations | 172/172 | Fresh `p1.trx` MT01–20, `p2.trx` AU01–32, `p3.trx` FM01–33, `cl.trx` CL01–28, `iv.trx` IV01–59; every ID checked |
+| Payment integration | 58/58 | Original P5-B post-change PY01–58 and retained failure/recovery evidence above |
+| P4-C Playwright | 28/28 | Original P5-B post-change UI01–28 acceptance above |
+| P5-B Playwright | 32/32 | Original P5-B PU01–32 acceptance above |
+| **Total** | **345/345** | Each suite counted once |
+
+The original `.git/p5b/` evidence directory stays in its verification workspace; its payment and browser runs are **report-backed**, not fresh executions on this checkout. Fresh TRX files here are under the local `tms-p5-final-56a5fdf/results` staging directory outside Git. Strict frontend lint, locked npm install and production build also passed here.
+
+Financial evidence reviewed: zero overpaid invoices and matched payments/receipts/success audits (original final SQL, PU32); validated invoice and payment immutability (PY40–43, PY57, PU31); atomic payment/audit/receipt handling (PY20–25, PY47–48); concurrent settlement (PY15–17, PY42, PU19); same-key uncertain-outcome recovery (PY21, PY48, PU17–18, PU30); forced RLS and unchanged restricted grants (PY36–41, PY50 and final SQL); entitlement enforcement and separately authorized historical reads (PY27–33, PY55, PU20–25). P7/P8 still require independent security/privacy, accounting/fiscal, and operational review.
+
+The new validation API uses loopback `5680`; P5-B Vite uses `5690`. Previous projects and volumes were not changed. The next authorized phase is P6 integration of the existing modules and a cross-module browser journey, not new financial rules.

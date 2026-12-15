@@ -8,8 +8,8 @@ import { ErrorNotice } from './shared'
 import { useQuery, type Denied } from './requests'
 import './business.css'
 
-export function BusinessArea({ session, route, refresh, onExpired }: {
-  session: Session; route: string; refresh: () => Promise<void>; onExpired: Denied
+export function BusinessArea({ session, route, refresh, onExpired, shellRefresh, accessRevision }: {
+  session: Session; route: string; refresh: () => Promise<void>; onExpired: Denied; shellRefresh: boolean; accessRevision: number
 }) {
   const { result, reload, revalidate } = useQuery<Feature[]>(session.tenant ? '/tenant/features' : null)
   const [revoked, setRevoked] = useState(false)
@@ -20,10 +20,11 @@ export function BusinessArea({ session, route, refresh, onExpired }: {
     void refresh()
   }, [onExpired, refresh, reload])
   useEffect(() => {
-    function check() { revalidate(); void refresh() }
+    function check() { revalidate(); if (!shellRefresh) void refresh() }
     window.addEventListener('focus', check)
     return () => window.removeEventListener('focus', check)
-  }, [revalidate, refresh])
+  }, [revalidate, refresh, shellRefresh])
+  useEffect(() => { if (accessRevision) revalidate() }, [accessRevision, revalidate])
   if (!session.tenant) return <section className="biz"><h1>Accès aux données de l’entreprise</h1><p>Sélectionnez une entreprise autorisée.</p></section>
   const invoicing = result?.value?.some(feature => feature.code === 'INVOICING' && feature.effective && feature.isImplemented) ?? false
   const payments = result?.value?.some(feature => feature.code === 'PAYMENTS' && feature.effective && feature.isImplemented) ?? false

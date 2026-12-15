@@ -76,7 +76,7 @@ function StatusPage() {
   }
 
   return (
-    <main className="page">
+    <main className="page" id="app-content" tabIndex={-1} lang="en">
       <header>
         <p className="eyebrow">Local environment</p>
         <h1>TMS-PRO POC-01</h1>
