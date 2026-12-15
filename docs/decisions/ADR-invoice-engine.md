@@ -1,0 +1,9 @@
+# ADR: Validate free-form invoices in one tenant transaction
+
+**Context.** An invoice can originate directly from an active customer. A successful validation must persist a consistent financial record, invoice number, customer snapshot, audit event and replay receipt. This deployment is a two-company technical POC; future throughput is unmeasured.
+
+**Decision.** Keep invoicing within the modular monolith and use the existing PostgreSQL transaction and tenant write lock. Calculate and store amounts using the [approved decimal rules](../architecture/financial-calculations.md). Perform validation as the sole state transition. Allocate numbers from a tenant/year counter and enforce uniqueness and finalized-record immutability in PostgreSQL. Capture only the approved customer billing fields. Persist successful idempotency receipts in the same transaction; recheck current authorization and entitlement before serving them. Keep `invoices.read` independent from the commercial feature and require both entitlement and operation permission for every mutation.
+
+**Alternatives.** A global sequence allocates independently of transaction rollback and tenant/year scope. Computing the next number from existing invoices would require separate concurrency protection and risks number reuse. Client-calculated totals permit inconsistent arithmetic and client manipulation. An external receipt store would require a separate protocol to make receipt persistence atomic with invoice writes.
+
+**Consequences.** Same-tenant invoice and customer writes serialize through the existing lock; different tenants do not share that application lock. Finalized history remains accessible to authorized tenant readers after commercial revocation. The technical numbering format, tax-rate input and unbounded POC receipt retention require separate business, legal and operational review before production use.

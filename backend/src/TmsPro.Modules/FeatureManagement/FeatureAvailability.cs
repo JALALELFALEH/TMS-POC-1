@@ -1,3 +1,5 @@
+using TmsPro.Modules.Invoicing;
+
 namespace TmsPro.Modules.FeatureManagement;
 
 public sealed record FeatureDefinition(
@@ -64,6 +66,10 @@ public sealed class FeatureAvailability(
         {
             return Allows(permission, PocFeature);
         }
+        if (permission is InvoicePolicy.Create or InvoicePolicy.Update or InvoicePolicy.Validate)
+        {
+            return Allows(permission, InvoicePolicy.Feature);
+        }
         return mapped[permission].All(id =>
             definitionsById.GetValueOrDefault(id)?.IsImplemented == true && Evaluate(id).Available);
     }
@@ -90,6 +96,6 @@ public sealed class FeatureAvailability(
         definitionsById.TryGetValue(id, out var definition) && definition.IsActive &&
         Grant(id) is { IsEnabled: true } grant &&
         (definition.ConfigurationSchemaVersion is null ||
-         (definition.ConfigurationSchemaVersion == SchemaVersion &&
-          grant.ConfigurationSchemaVersion == SchemaVersion && grant.ConfigurationLimit is >= 1 and <= MaximumLimit));
+        (definition.ConfigurationSchemaVersion == SchemaVersion &&
+            grant.ConfigurationSchemaVersion == SchemaVersion && grant.ConfigurationLimit is >= 1 and <= MaximumLimit));
 }

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
 
@@ -101,8 +102,20 @@ internal sealed class AccessRequests(AccessDb db)
     internal static VerifiedAccess Require(HttpContext http) =>
         http.Features.Get<VerifiedAccess>() ?? throw new AccessProblem(403, "No verified session.");
 
+    internal Task<T> InTenantRecords<T>(HttpContext http, string permission, bool write,
+        Func<PocDbContext, CancellationToken, Task<T>> work) =>
+        InTenant(http, permission, write, async (scope, _, _, token) =>
+        {
+            // The access transaction already established the trusted tenant on this connection.
+            // Do not rent a second connection while holding the first one.
+            var options = new DbContextOptionsBuilder<PocDbContext>().UseNpgsql(db.Database.GetDbConnection()).Options;
+            await using var records = new PocDbContext(options, scope.Context);
+            await records.Database.UseTransactionAsync(db.Database.CurrentTransaction!.GetDbTransaction(), token);
+            return await work(records, token);
+        });
+
     internal void Audit(HttpContext http, string action, string outcome, Guid? target = null,
-        Guid? actor = null, Guid? tenant = null)
+        Guid? actor = null, Guid? tenant = null, string? newValue = null)
     {
         var access = http.Features.Get<VerifiedAccess>();
         db.AuditLogs.Add(new AuditLog
@@ -112,6 +125,7 @@ internal sealed class AccessRequests(AccessDb db)
             Action = action,
             TargetId = target,
             Outcome = outcome,
+            NewValue = newValue,
             CorrelationId = http.TraceIdentifier[..Math.Min(128, http.TraceIdentifier.Length)],
         });
     }

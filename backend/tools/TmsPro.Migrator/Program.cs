@@ -5,7 +5,7 @@ using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
 
 if (args.Length is < 1 or > 2 ||
-    args[0] is not ("tmspro_poc01" or "tmspro_poc01_p1_test" or "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test" or "tmspro_poc01_p4a_test") ||
+    args[0] is not ("tmspro_poc01" or "tmspro_poc01_p1_test" or "tmspro_poc01_p2_test" or "tmspro_poc01_p3_test" or "tmspro_poc01_p4a_test" or "tmspro_poc01_p4b_test") ||
     (args.Length == 2 && (args[1] != "seed" || args[0] == "tmspro_poc01_p1_test")))
 {
     Console.Error.WriteLine("Specify an allowed POC database name and optionally 'seed' for an identity-enabled target.");

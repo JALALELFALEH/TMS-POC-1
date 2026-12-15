@@ -1,9 +1,7 @@
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using TmsPro.Api.Features;
-using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
 using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Tenancy;
@@ -31,19 +29,17 @@ internal static class TenantAdminEndpoints
     internal static void MapIsolationEndpoints(this WebApplication app)
     {
         var records = app.MapGroup("/api/v1/isolation-records").WithTags("Local POC only");
-        Secure(records.MapGet("", (HttpContext http, AccessRequests access, NpgsqlDataSource source) =>
-            access.InTenant(http, RecordsRead, false, async (scope, _, _, token) =>
-                Results.Ok(await new TenantOperation(source, scope.Context).ExecuteAsync(
-                    (db, ct) => db.Records.AsNoTracking().OrderBy(row => row.Reference).Take(100).ToArrayAsync(ct), token)))), RecordsRead);
-        Secure(records.MapGet("/{id:guid}", (Guid id, HttpContext http, AccessRequests access, NpgsqlDataSource source) =>
-            access.InTenant(http, RecordsRead, false, async (scope, _, _, token) =>
+        Secure(records.MapGet("", (HttpContext http, AccessRequests access) =>
+            access.InTenantRecords(http, RecordsRead, false, async (db, token) =>
+                Results.Ok(await db.Records.AsNoTracking().OrderBy(row => row.Reference).Take(100).ToArrayAsync(token)))), RecordsRead);
+        Secure(records.MapGet("/{id:guid}", (Guid id, HttpContext http, AccessRequests access) =>
+            access.InTenantRecords(http, RecordsRead, false, async (db, token) =>
             {
-                var row = await new TenantOperation(source, scope.Context).ExecuteAsync(
-                    (db, ct) => db.Records.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, ct), token);
+                var row = await db.Records.AsNoTracking().SingleOrDefaultAsync(row => row.Id == id, token);
                 return row is null ? Results.NotFound() : Results.Ok(row);
             })), RecordsRead);
-        Secure(records.MapPost("", (CreateRecord input, HttpContext http, AccessRequests access, NpgsqlDataSource source) =>
-            access.InTenant(http, RecordsCreate, true, async (scope, _, _, token) =>
+        Secure(records.MapPost("", (CreateRecord input, HttpContext http, AccessRequests access) =>
+            access.InTenantRecords(http, RecordsCreate, true, async (db, token) =>
             {
                 var reference = Required(input.Reference, 100);
                 var row = new TenantIsolationRecord(Guid.NewGuid(), reference, input.Description ?? "");
@@ -51,12 +47,8 @@ internal static class TenantAdminEndpoints
                 {
                     throw new AccessProblem(400, "Description is too long.");
                 }
-                await new TenantOperation(source, scope.Context).ExecuteAsync(async (db, ct) =>
-                {
-                    db.Records.Add(row);
-                    await db.SaveChangesAsync(ct);
-                    return true;
-                }, token);
+                db.Records.Add(row);
+                await db.SaveChangesAsync(token);
                 return Results.Created($"/api/v1/isolation-records/{row.Id}", row);
             })), RecordsCreate).Produces(201);
     }

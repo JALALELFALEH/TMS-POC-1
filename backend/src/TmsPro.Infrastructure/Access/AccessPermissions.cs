@@ -1,3 +1,5 @@
+using TmsPro.Modules.Invoicing;
+
 namespace TmsPro.Infrastructure.Access;
 
 internal static class AccessPermissions
@@ -24,5 +26,6 @@ internal static class AccessPermissions
         Profile, UsersRead, UsersCreate, UsersUpdate, UsersDisable, RolesRead, RolesCreate,
         RolesUpdate, RolesAssign, RecordsRead, RecordsCreate,
         ClientsRead, ClientsCreate, ClientsUpdate, ClientsActivate, ClientsDeactivate,
+        InvoicePolicy.Read, InvoicePolicy.Create, InvoicePolicy.Update, InvoicePolicy.Validate,
     ];
 }

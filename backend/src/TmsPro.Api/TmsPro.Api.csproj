@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <InternalsVisibleTo Include="TmsPro.Invoicing.UnitTests" />
   </ItemGroup>
 
   <PropertyGroup>

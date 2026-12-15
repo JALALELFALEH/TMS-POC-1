@@ -346,6 +346,68 @@ namespace TmsPro.Infrastructure.Access.Migrations
                     b.ToTable("user_roles", "tmspro");
                 });
 
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceNumberCounter", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("NumberingYear")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LastAllocatedNumber")
+                        .HasColumnType("integer");
+
+                    b.HasKey("TenantId", "NumberingYear");
+
+                    b.ToTable("invoice_number_counters", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_counter", " \"NumberingYear\" BETWEEN 2000 AND 2099 AND \"LastAllocatedNumber\" BETWEEN 1 AND 999999 ");
+                        });
+                });
+
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceReceipt", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Operation")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Response")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("TenantId", "ActorId", "Operation", "Key");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("TenantId", "InvoiceId");
+
+                    b.ToTable("invoice_idempotency", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_receipt", "(\"Key\" COLLATE \"C\") ~ '^[A-Za-z0-9._~-]{16,128}$' AND octet_length(\"Fingerprint\") = 32\nAND \"Operation\" IN ('invoices.create', 'invoices.validate') AND jsonb_typeof(\"Response\") = 'object'");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -531,9 +593,157 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("tenant_features", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\r\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\r\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
+                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
 
                             t.HasCheckConstraint("ck_tenant_feature_version", "\"Version\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Invoicing.Invoice", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("ConcurrencyVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("CustomerBillingSnapshot")
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("CustomerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)");
+
+                    b.Property<decimal>("TotalExcludingTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<decimal>("TotalIncludingTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<decimal>("TotalTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ValidatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ValidatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ValidatedByUserId");
+
+                    b.HasIndex("TenantId", "InvoiceNumber")
+                        .IsUnique()
+                        .HasFilter(" \"InvoiceNumber\" IS NOT NULL ");
+
+                    b.HasIndex("TenantId", "InvoiceDate", "Id");
+
+                    b.HasIndex("TenantId", "CustomerId", "InvoiceDate", "Id");
+
+                    b.HasIndex("TenantId", "Status", "InvoiceDate", "Id");
+
+                    b.ToTable("invoices", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_amounts", "\"TotalExcludingTax\" BETWEEN 0 AND 99999999890000.00\nAND \"TotalTax\" BETWEEN 0 AND \"TotalExcludingTax\"\nAND \"TotalIncludingTax\" = \"TotalExcludingTax\" + \"TotalTax\"");
+
+                            t.HasCheckConstraint("ck_invoice_currency", " \"Currency\" = 'MAD' ");
+
+                            t.HasCheckConstraint("ck_invoice_date", " \"InvoiceDate\" BETWEEN DATE '2000-01-01' AND DATE '2099-12-31' ");
+
+                            t.HasCheckConstraint("ck_invoice_lifecycle", "(\"Status\" = 'Draft' AND \"InvoiceNumber\" IS NULL AND \"CustomerBillingSnapshot\" IS NULL\n    AND \"ValidatedAtUtc\" IS NULL AND \"ValidatedByUserId\" IS NULL)\nOR (\"Status\" = 'Validated' AND \"InvoiceNumber\" IS NOT NULL\n    AND \"InvoiceNumber\" ~ '^FAC-[0-9]{4}-[0-9]{6}$'\n    AND substring(\"InvoiceNumber\", 5, 4) = to_char(\"InvoiceDate\", 'YYYY')\n    AND right(\"InvoiceNumber\", 6) <> '000000'\n    AND \"CustomerBillingSnapshot\" IS NOT NULL\n    AND jsonb_typeof(\"CustomerBillingSnapshot\") = 'object'\n    AND \"ValidatedAtUtc\" IS NOT NULL AND \"ValidatedByUserId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_invoice_version", " \"ConcurrencyVersion\" BETWEEN 1 AND 9007199254740991 ");
+                        });
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Invoicing.InvoiceLine", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("LineTaxAmount")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<decimal>("LineTotalExcludingTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<decimal>("LineTotalIncludingTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(9, 3)
+                        .HasColumnType("numeric(9,3)");
+
+                    b.Property<decimal>("TaxRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("UnitPriceExcludingTax")
+                        .HasPrecision(10, 4)
+                        .HasColumnType("numeric(10,4)");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "InvoiceId", "Position")
+                        .IsUnique();
+
+                    b.ToTable("invoice_lines", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_line_amounts", "\"LineTotalExcludingTax\" = round(\"Quantity\" * \"UnitPriceExcludingTax\", 2)\nAND \"LineTaxAmount\" = round(\"LineTotalExcludingTax\" * \"TaxRate\" / 100, 2)\nAND \"LineTotalIncludingTax\" = \"LineTotalExcludingTax\" + \"LineTaxAmount\"");
+
+                            t.HasCheckConstraint("ck_invoice_line_input", "\"Position\" BETWEEN 1 AND 100 AND length(btrim(\"Description\")) > 0\nAND \"Quantity\" BETWEEN 0.001 AND 999999.999\nAND \"UnitPriceExcludingTax\" BETWEEN 0 AND 999999.9999\nAND \"TaxRate\" BETWEEN 0 AND 100");
                         });
                 });
 
@@ -655,6 +865,30 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceNumberCounter", b =>
+                {
+                    b.HasOne("TmsPro.Modules.Tenancy.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceReceipt", b =>
+                {
+                    b.HasOne("TmsPro.Infrastructure.Access.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Modules.Invoicing.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TmsPro.Modules.Customers.Customer", b =>
                 {
                     b.HasOne("TmsPro.Modules.Tenancy.Tenant", null)
@@ -719,6 +953,40 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Invoicing.Invoice", b =>
+                {
+                    b.HasOne("TmsPro.Infrastructure.Access.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Infrastructure.Access.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ValidatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("TmsPro.Modules.Customers.Customer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Invoicing.InvoiceLine", b =>
+                {
+                    b.HasOne("TmsPro.Modules.Invoicing.Invoice", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("TenantId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Modules.Invoicing.Invoice", b =>
+                {
+                    b.Navigation("Lines");
                 });
 #pragma warning restore 612, 618
         }
