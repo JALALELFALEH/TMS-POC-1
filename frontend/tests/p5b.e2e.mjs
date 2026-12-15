@@ -304,11 +304,17 @@ try {
     }, { times: 1 })
     await button(page, 'Enregistrer définitivement').click()
     await page.getByRole('link', { name: 'Vérifier le règlement incertain' }).waitFor()
-    const key = await page.evaluate(() => {
+    const { key, markerFields, tabHasPayload } = await page.evaluate(() => {
       const name = Object.keys(localStorage).find(item => item.startsWith('tms-p5b-payment-v1:'))
-      return name && JSON.parse(localStorage.getItem(name)).key
+      const marker = JSON.parse(localStorage.getItem(name))
+      return {
+        key: marker.key, markerFields: Object.keys(marker).sort(),
+        tabHasPayload: JSON.parse(sessionStorage.getItem(`${name}:${marker.key}`))?.amount === '10.00',
+      }
     })
     assert.match(key, /^[0-9a-f-]{36}$/)
+    assert.deepEqual(markerFields, ['actor', 'invoiceId', 'key', 'tenant'])
+    assert.equal(tabHasPayload, true)
     return key
   }
   await step('PU17', async () => {
@@ -326,13 +332,31 @@ try {
   })
   await step('PU18', async () => {
     const lost = await newInvoice(customer, '100')
-    await loseResponse(lost)
+    const key = await loseResponse(lost)
+    const other = await context.newPage()
+    await goto(other, '/payments/recovery')
+    await other.getByText('La demande initiale n’est pas disponible', { exact: false }).waitFor()
+    assert.equal(await button(other, 'Reprendre explicitement avec la clé d’origine').count(), 0)
+    await other.close()
+    const name = await page.evaluate(() => Object.keys(localStorage).find(item => item.startsWith('tms-p5b-payment-v1:')))
     await page.reload()
     await goto(page, '/payments/recovery')
     await page.getByText('Résultat non confirmé', { exact: false }).waitFor()
     await button(page, 'Reprendre explicitement avec la clé d’origine').click()
     await page.getByText('Règlement confirmé :', { exact: false }).waitFor()
     assert.equal(count(lost.id), '1:10.00')
+    assert.equal(await page.evaluate(([name, key]) =>
+      localStorage.getItem(name) === null && sessionStorage.getItem(`${name}:${key}`) === null, [name, key]), true)
+    const [, actor, tenant] = name.split(':')
+    const legacy = { actor, tenant, key, invoiceId: lost.id }
+    await page.evaluate(([name, legacy]) => localStorage.setItem(name, JSON.stringify({
+      ...legacy, body: { notes: 'Fictional legacy note', externalReference: 'LEGACY-REF', amount: '10.00' },
+    })), [name, legacy])
+    await page.reload()
+    await page.getByText('La demande initiale n’est pas disponible', { exact: false }).waitFor()
+    assert.deepEqual(await page.evaluate(name => JSON.parse(localStorage.getItem(name)), name), legacy)
+    assert.equal(await button(page, 'Reprendre explicitement avec la clé d’origine').count(), 0)
+    await page.evaluate(name => localStorage.removeItem(name), name)
   })
   await step('PU19', async () => {
     const race = await newInvoice(customer, '2000')

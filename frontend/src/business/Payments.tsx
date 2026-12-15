@@ -314,6 +314,7 @@ export function PaymentRecovery({ access }: { access: Access }) {
   let pending: ReturnType<typeof pendingPayment> = null
   let corrupt = false
   try { pending = pendingPayment(access.scope) } catch { corrupt = true }
+  const body = pending?.body
   const allowed = access.can('payments.create') && access.can('payments.read') && access.can('invoices.read')
   const { result: summary, reload } = useQuery<PaymentSummary>(pending && allowed ?
     `/invoices/${pending.invoiceId}/payment-summary` : null, access.denied)
@@ -323,12 +324,13 @@ export function PaymentRecovery({ access }: { access: Access }) {
   return <><a href="#/payments">← Règlements</a><Heading context="Trésorerie" title="Reprise de règlement" />
     {pending ? <section><p role="status">Résultat non confirmé : la demande a pu être enregistrée. Aucune nouvelle clé ne sera créée.</p>
       {invoice?.value && <p>Facture {invoice.value.invoice.invoiceNumber}</p>}
-      <p>Demande initiale : {mad(pending.body.amount)} · {methodName(pending.body.paymentMethod)} · {dateLabel(pending.body.paymentDate)}.</p>
+      {allowed && body && <p>Demande initiale : {mad(body.amount)} · {methodName(body.paymentMethod)} · {dateLabel(body.paymentDate)}.</p>}
       {!allowed && <p role="alert">Vos droits ou fonctionnalités ne permettent pas de reprendre ce règlement. Contactez un opérateur autorisé.</p>}
+      {allowed && !body && <p role="alert">La demande initiale n’est pas disponible dans cet onglet. Faites vérifier l’historique par un opérateur ; n’enregistrez pas une nouvelle demande.</p>}
       {allowed && (!summary ? <Loading /> : summary.error ? <ErrorNotice error={summary.error} reload={reload} /> :
         summary.value && <PaymentTotals summary={summary.value} />)}
-      {allowed && summary?.value && invoice?.value && <button className="biz-primary" type="button" disabled={action.busy}
-        onClick={() => void action.run(() => sendPayment(access.scope, pending.invoiceId, pending.body, true), payment => {
+      {allowed && body && summary?.value && invoice?.value && <button className="biz-primary" type="button" disabled={action.busy}
+        onClick={() => void action.run(() => sendPayment(access.scope, pending.invoiceId, body, true), payment => {
           setResolved(payment)
           reload()
         })}>Reprendre explicitement avec la clé d’origine</button>}
