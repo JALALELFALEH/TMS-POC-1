@@ -6,6 +6,7 @@ import { Badge, ErrorNotice, Heading, Loading, Pager } from './shared'
 import { useAction, useQuery } from './requests'
 import { decimalInput, mad, type DecimalField } from './decimal'
 import { pendingOperation, recoverableBody, RecoveryMismatch, sendInvoice } from './recovery'
+import { InvoicePayments } from './Payments'
 
 const invoiceLabel = (row: Invoice) => row.invoiceNumber ?? 'Brouillon'
 const dateLabel = (date: string) => date.split('-').reverse().join('/')
@@ -170,6 +171,7 @@ function InvoiceRecord({ access, detail, reload }: { access: Access; detail: Inv
       </div>
     </section>}
     {action.error !== undefined && <WriteError error={action.error} reload={reload} />}
+    {!isDraft && <InvoicePayments access={access} invoice={invoice} />}
   </>
 }
 

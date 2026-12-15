@@ -6,7 +6,7 @@ import { BusinessArea } from './business/BusinessArea'
 import { withTenantLock } from './business/contracts'
 import './commercial.css'
 
-const p4c = import.meta.env.MODE === 'p4c' || import.meta.env.PROD
+const p4c = ['p4c', 'p5b'].includes(import.meta.env.MODE) || import.meta.env.PROD
 
 export function AccessApp() {
   const [route, setRoute] = useState(window.location.hash)
@@ -113,7 +113,7 @@ export function AccessApp() {
   }
 
   const canAdmin = session?.permissions.some(code => code.startsWith('users.') || code.startsWith('roles.')) ?? false
-  const business = p4c && /^#\/(?:clients|invoices)(?:[/?]|$)/.test(route)
+  const business = p4c && /^#\/(?:clients|invoices|payments)(?:[/?]|$)/.test(route)
   const has = (code: string) => session?.permissions.includes(code)
   return <>
     <nav className={`access-nav${p4c ? ' biz-nav' : ''}`} aria-label="Application">
@@ -125,6 +125,8 @@ export function AccessApp() {
           <a href={has('clients.read') ? '#/clients' : '#/clients/new'} aria-current={route.startsWith('#/clients') ? 'page' : undefined}>Clients</a>}
         {p4c && session.tenant && (has('invoices.read') || has('invoices.create')) &&
           <a href={has('invoices.read') ? '#/invoices' : '#/invoices/new'} aria-current={route.startsWith('#/invoices') ? 'page' : undefined}>Factures</a>}
+        {p4c && session.tenant && has('payments.read') &&
+          <a href="#/payments" aria-current={route.startsWith('#/payments') ? 'page' : undefined}>Règlements</a>}
         {canAdmin && <a href="#/admin">{p4c ? 'Administration de l’entreprise' : 'Tenant administration'}</a>}
         {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform">{p4c ? 'Administration plateforme' : 'Platform administration'}</a>}
         <button type="button" disabled={busy} onClick={() => { void logout() }}>{p4c ? 'Déconnexion' : 'Sign out'}</button>

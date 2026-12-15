@@ -5,7 +5,7 @@ import { Badge, ErrorNotice, Heading, Loading, Pager } from './shared'
 import { useAction, useQuery, type Denied } from './requests'
 import { mad } from './decimal'
 
-export type Access = { scope: Scope; can: (permission: string) => boolean; denied: Denied }
+export type Access = { scope: Scope; can: (permission: string) => boolean; denied: Denied; partial: boolean }
 type Filter = { search: string; active: string; sort: string }
 const defaults: Filter = { search: '', active: '', sort: 'reference' }
 const customerFields = [
@@ -75,6 +75,8 @@ function CustomerRecord({ access, customer, reload }: { access: Access; customer
       <CustomerBadge customer={customer} />
       {customer.isActive && access.can('invoices.create') &&
         <a className="biz-primary" href={`#/invoices/new?customerId=${customer.id}`}>Nouvelle facture</a>}
+      {access.can('payments.create') && access.can('payments.read') && access.can('invoices.read') &&
+        <a className="biz-primary" href={`#/payments/new?customerId=${customer.id}`}>Enregistrer un règlement</a>}
     </>} />
     <section aria-label="Coordonnées du client">
       <h2>Coordonnées et facturation</h2>

@@ -36,6 +36,8 @@
 .biz .biz-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
 .biz .biz-form :is(input, textarea), .biz .biz-line input { width: 100%; }
 .biz .biz-form > :is(.biz-actions, .biz-notice) { grid-column: 1 / -1; }
+.biz .biz-form .biz-wide { grid-column: 1 / -1; }
+.biz .biz-form select { max-width: 100%; }
 .biz .biz-form textarea { font: inherit; padding: .5rem; border: 1px solid #8196ad; border-radius: .35rem; }
 .biz label { color: var(--biz-muted); font-size: .9rem; font-weight: 650; }
 .biz :is(input, textarea)[aria-invalid="true"] { border-color: #ab3434; }
