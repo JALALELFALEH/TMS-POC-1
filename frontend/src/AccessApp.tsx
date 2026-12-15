@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import StatusPage from './StatusPage'
 import { api, ApiError, type Member, type Role, type Session, type Tenant } from './accessApi'
 import { PlatformPage, TenantFeatures } from './CommercialPages'
+import { BusinessArea } from './business/BusinessArea'
+import { withTenantLock } from './business/contracts'
 import './commercial.css'
+
+const p4c = import.meta.env.MODE === 'p4c' || import.meta.env.PROD
 
 export function AccessApp() {
   const [route, setRoute] = useState(window.location.hash)
@@ -11,18 +15,25 @@ export function AccessApp() {
   const [initial, setInitial] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [switching, setSwitching] = useState(false)
+  const generation = useRef(0)
 
   const refresh = useCallback(async () => {
+    const request = ++generation.current
     try {
       const current = await api<Session>('/auth/me')
-      setSession(current)
-      setTenants(await api<Tenant[]>('/auth/tenants'))
+      const available = await api<Tenant[]>('/auth/tenants')
+      if (request === generation.current) {
+        setSession(current)
+        setTenants(available)
+      }
     } catch (error) {
+      if (request !== generation.current) return
       setSession(null)
       setTenants([])
       if (!(error instanceof ApiError && error.status === 401)) setMessage('Cannot reach the account service.')
     } finally {
-      setInitial(false)
+      if (request === generation.current) setInitial(false)
     }
   }, [])
 
@@ -35,6 +46,7 @@ export function AccessApp() {
 
   const failure = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
+      generation.current++
       setSession(null)
       setTenants([])
       window.location.hash = '#/login'
@@ -70,13 +82,17 @@ export function AccessApp() {
 
   async function selectTenant(tenantId: string) {
     setBusy(true)
+    setSwitching(true)
+    generation.current++
     setMessage('')
     try {
-      await api('/auth/select-tenant', 'POST', { tenantId })
+      if (p4c) await withTenantLock(() => api('/auth/select-tenant', 'POST', { tenantId }))
+      else await api('/auth/select-tenant', 'POST', { tenantId })
       await refresh()
     } catch (error) {
       failure(error)
     } finally {
+      setSwitching(false)
       setBusy(false)
     }
   }
@@ -85,6 +101,7 @@ export function AccessApp() {
     setBusy(true)
     try {
       await api('/auth/logout', 'POST')
+      generation.current++
       setSession(null)
       setTenants([])
       window.location.hash = '#/login'
@@ -96,48 +113,57 @@ export function AccessApp() {
   }
 
   const canAdmin = session?.permissions.some(code => code.startsWith('users.') || code.startsWith('roles.')) ?? false
+  const business = p4c && /^#\/(?:clients|invoices)(?:[/?]|$)/.test(route)
+  const has = (code: string) => session?.permissions.includes(code)
   return <>
-    <nav className="access-nav" aria-label="Application">
-      <a href="#/status">System status</a>
+    <nav className={`access-nav${p4c ? ' biz-nav' : ''}`} aria-label="Application">
+      {p4c && <strong className="biz-brand">TMS<span>·</span>PRO</strong>}
+      <a href="#/status">{p4c ? 'État du système' : 'System status'}</a>
       {session ? <>
-        <a href="#/dashboard">Dashboard</a>
-        {canAdmin && <a href="#/admin">Tenant administration</a>}
-        {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform">Platform administration</a>}
-        <button type="button" disabled={busy} onClick={() => { void logout() }}>Sign out</button>
-      </> : <a href="#/login">Sign in</a>}
+        <a href="#/dashboard">{p4c ? 'Tableau de bord' : 'Dashboard'}</a>
+        {p4c && session.tenant && (has('clients.read') || has('clients.create')) &&
+          <a href={has('clients.read') ? '#/clients' : '#/clients/new'} aria-current={route.startsWith('#/clients') ? 'page' : undefined}>Clients</a>}
+        {p4c && session.tenant && (has('invoices.read') || has('invoices.create')) &&
+          <a href={has('invoices.read') ? '#/invoices' : '#/invoices/new'} aria-current={route.startsWith('#/invoices') ? 'page' : undefined}>Factures</a>}
+        {canAdmin && <a href="#/admin">{p4c ? 'Administration de l’entreprise' : 'Tenant administration'}</a>}
+        {session.platformRole === 'PlatformSuperAdmin' && <a href="#/platform">{p4c ? 'Administration plateforme' : 'Platform administration'}</a>}
+        <button type="button" disabled={busy} onClick={() => { void logout() }}>{p4c ? 'Déconnexion' : 'Sign out'}</button>
+      </> : <a href="#/login">{p4c ? 'Connexion' : 'Sign in'}</a>}
     </nav>
     {(!route || route === '#/status') ? <StatusPage /> :
-      <main className="access-page">
-        {initial ? <p role="status">Checking session…</p> :
+      <main className={`access-page${p4c ? ' biz-shell' : ''}`}>
+        {initial ? <p role="status">{p4c ? 'Vérification de la session…' : 'Checking session…'}</p> :
           !session ? <section>
-            <h1>Sign in</h1>
-            {route !== '#/login' && <p>Sign in to continue.</p>}
+            <h1>{p4c ? 'Connexion' : 'Sign in'}</h1>
+            {route !== '#/login' && <p>{p4c ? 'Connectez-vous pour continuer.' : 'Sign in to continue.'}</p>}
             <form onSubmit={event => { void login(event) }}>
               <label>Email <input name="email" type="email" autoComplete="username" required maxLength={256} /></label>
-              <label>Password <input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
-              <button disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+              <label>{p4c ? 'Mot de passe' : 'Password'} <input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
+              <button disabled={busy}>{p4c ? busy ? 'Connexion…' : 'Se connecter' : busy ? 'Signing in…' : 'Sign in'}</button>
             </form>
           </section> : <>
             <header className="session-summary">
-              <p>Signed in as <strong>{session.email}</strong></p>
-              <p>Current enterprise: <strong>{session.tenant?.name ?? 'None selected'}</strong></p>
+              <p>{p4c ? 'Compte : ' : 'Signed in as '}<strong>{session.email}</strong></p>
+              <p>{p4c ? 'Entreprise : ' : 'Current enterprise: '}<strong>{session.tenant?.name ?? (p4c ? 'Aucune sélection' : 'None selected')}</strong></p>
               {(tenants.length > 1 || (tenants.length === 1 && !session.tenant)) && <div>
-                <label htmlFor="active-enterprise">Enterprise</label>
+                <label htmlFor="active-enterprise">{p4c ? 'Entreprise active' : 'Enterprise'}</label>
                 <select id="active-enterprise" disabled={busy} value={session.tenant?.id ?? ''}
                   onChange={event => { void selectTenant(event.target.value) }}>
-                  <option value="" disabled>Select an enterprise</option>
+                  <option value="" disabled>{p4c ? 'Sélectionner une entreprise' : 'Select an enterprise'}</option>
                   {tenants.map(tenant => <option key={tenant.id} value={tenant.id}>{tenant.name}</option>)}
                 </select>
               </div>}
             </header>
-            {route === '#/unauthorized' || (route === '#/admin' && !canAdmin) ||
+            {business ? switching ? <p role="status">Changement d’entreprise…</p> :
+              <BusinessArea key={`${session.id}:${session.tenant?.id}:${route}`} session={session} route={route} refresh={refresh} onExpired={failure} /> :
+             route === '#/unauthorized' || (route === '#/admin' && !canAdmin) ||
              (route.startsWith('#/platform') && session.platformRole !== 'PlatformSuperAdmin')
               ? <section><h1>Access denied</h1><p>You do not have permission to view this page.</p><a href="#/dashboard">Return to dashboard</a></section>
               : route.startsWith('#/platform')
                 ? <PlatformPage key={route} route={route} onFailure={failure} />
               : route === '#/admin'
                 ? <AdminPanel key={`${session.tenant?.id}:${session.permissions.join(',')}`} session={session} onFailure={failure} />
-                : <section><h1>Dashboard</h1><p>{session.tenant ? 'Your enterprise session is active.' : 'No active enterprise session.'}</p>
+                 : <section><h1>{p4c ? 'Tableau de bord' : 'Dashboard'}</h1><p>{p4c ? session.tenant ? 'Votre session entreprise est active.' : 'Aucune entreprise active.' : session.tenant ? 'Your enterprise session is active.' : 'No active enterprise session.'}</p>
                     {session.tenant && <TenantFeatures key={session.tenant.id} onFailure={failure} />}
                   </section>}
           </>}
