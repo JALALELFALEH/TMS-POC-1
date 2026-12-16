@@ -1,0 +1,11 @@
+services:
+  api:
+    image: "${P8_PROJECT:?Set P8_PROJECT to the guarded P8 project}-api:local"
+    environment:
+      PocAuth__EnableIsolationEndpoints: "false"
+      PocFeatures__EnablePocAction: "false"
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+    ports: !override
+      - "127.0.0.1:5980:8080"
+  postgres:
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
