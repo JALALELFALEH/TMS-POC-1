@@ -28,6 +28,7 @@ internal static class AccessPermissions
         RolesUpdate, RolesAssign, RecordsRead, RecordsCreate,
         ClientsRead, ClientsCreate, ClientsUpdate, ClientsActivate, ClientsDeactivate,
         InvoicePolicy.Read, InvoicePolicy.Create, InvoicePolicy.Update, InvoicePolicy.Validate,
+        InvoiceApproval.Permission,
         PaymentPolicy.Read, PaymentPolicy.Create,
     ];
 }

@@ -16,6 +16,7 @@ public sealed class TenantFeature
     public Guid FeatureId { get; set; }
     public bool IsEnabled { get; set; }
     public int? ConfigurationLimit { get; set; }
+    public decimal? ApprovalThresholdMad { get; set; }
     public int? ConfigurationSchemaVersion { get; set; }
     public Guid GrantedByUserId { get; set; }
     public Guid UpdatedByUserId { get; set; }
@@ -98,6 +99,8 @@ public sealed class FeatureAvailability(
         definitionsById.TryGetValue(id, out var definition) && definition.IsActive &&
         Grant(id) is { IsEnabled: true } grant &&
         (definition.ConfigurationSchemaVersion is null ||
-        (definition.ConfigurationSchemaVersion == SchemaVersion &&
-            grant.ConfigurationSchemaVersion == SchemaVersion && grant.ConfigurationLimit is >= 1 and <= MaximumLimit));
+         (definition.ConfigurationSchemaVersion == SchemaVersion && grant.ConfigurationSchemaVersion == SchemaVersion &&
+          (definition.Code == InvoiceApproval.Feature
+              ? grant.ApprovalThresholdMad is > 0 and <= InvoiceApproval.MaximumThreshold
+              : grant.ConfigurationLimit is >= 1 and <= MaximumLimit)));
 }

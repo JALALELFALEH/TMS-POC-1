@@ -8,16 +8,21 @@ using TmsPro.Api.Features;
 using TmsPro.Infrastructure.Access;
 using TmsPro.Infrastructure.Invoices;
 using TmsPro.Modules.Customers;
+using TmsPro.Modules.FeatureManagement;
 using TmsPro.Modules.Invoicing;
 using static TmsPro.Modules.Invoicing.InvoiceCalculator;
 
 namespace TmsPro.Api.Invoices;
 
-internal sealed class InvoiceOperations(AccessDb db, AccessRequests access, FeatureStore features)
+internal sealed partial class InvoiceOperations(AccessDb db, AccessRequests access, FeatureStore features)
 {
     internal Task<IResult> Run(HttpContext http, string permission, bool write,
         Func<Guid, Guid, CancellationToken, Task<IResult>> work) =>
-        access.InTenant(http, permission, write, async (scope, tenant, _, ct) =>
+        RunScoped(http, permission, write, false, (tenant, actor, _, _, ct) => work(tenant, actor, ct));
+
+    private Task<IResult> RunScoped(HttpContext http, string permission, bool write, bool approvalPolicy,
+        Func<Guid, Guid, HashSet<string>, FeatureAvailability?, CancellationToken, Task<IResult>> work) =>
+        access.InTenant(http, permission, write, async (scope, tenant, effective, ct) =>
         {
             var now = DateTimeOffset.UtcNow;
             var sessionActive = await (from session in db.Sessions.AsNoTracking()
@@ -27,12 +32,15 @@ internal sealed class InvoiceOperations(AccessDb db, AccessRequests access, Feat
                 select session.Id).AnyAsync(ct);
             if (!sessionActive) throw new AccessProblem(403, "The session is no longer active.");
 
-            if (write && !(await features.Read(tenant, ct)).Allows(permission, InvoicePolicy.Feature))
+            if (write && approvalPolicy) await features.LockCatalog(false, ct);
+            var availability = write || approvalPolicy ? await features.Read(tenant, ct) : null;
+            var feature = permission == InvoiceApproval.Permission ? InvoiceApproval.Feature : InvoicePolicy.Feature;
+            if (write && !availability!.Allows(permission, feature))
                 throw new AccessProblem(403, "Invoicing is not available for this operation.");
 
             db.CustomerTenantId = tenant;
             db.InvoiceTenantId = tenant;
-            try { return await work(tenant, scope.UserId, ct); }
+            try { return await work(tenant, scope.UserId, effective, availability, ct); }
             catch (InvalidInvoiceInput error) { throw new AccessProblem(400, error.Message); }
             finally
             {
@@ -104,7 +112,7 @@ internal sealed class InvoiceOperations(AccessDb db, AccessRequests access, Feat
         });
 
     internal Task<IResult> Validate(HttpContext http, Guid id, ValidateInvoice input, string? key) =>
-        Run(http, InvoicePolicy.Validate, true, async (tenant, actor, ct) =>
+        RunScoped(http, InvoicePolicy.Validate, true, true, async (tenant, actor, _, availability, ct) =>
         {
             var requestKey = InvoiceInputs.Key(key);
             var version = InvoiceInputs.Version(input.ConcurrencyVersion);
@@ -117,6 +125,7 @@ internal sealed class InvoiceOperations(AccessDb db, AccessRequests access, Feat
             var customer = await ActiveCustomer(row.CustomerId, ct);
             var check = Recalculate(row);
             VerifyAmounts(row, check);
+            await RequireApproval(row, availability!, ct);
             AdvanceVersion(row);
             var year = InvoiceInputs.Date(row.InvoiceDate).Year;
             var number = await Allocate(tenant, year, ct);

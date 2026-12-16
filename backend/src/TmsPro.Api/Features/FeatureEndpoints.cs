@@ -6,6 +6,7 @@ using TmsPro.Api.Access;
 using TmsPro.Infrastructure;
 using TmsPro.Infrastructure.Access;
 using TmsPro.Modules.FeatureManagement;
+using TmsPro.Modules.Invoicing;
 using TmsPro.Modules.Tenancy;
 
 namespace TmsPro.Api.Features;
@@ -138,7 +139,7 @@ internal static class FeatureEndpoints
         commerce.Run<IResult>(http, null, async (actor, token) =>
         {
             var active = input.IsActive ?? throw new AccessProblem(400, "IsActive is required.");
-            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(310302)", token);
+            await features.LockCatalog(true, token);
             var old = Find(await features.Read(null, token), code);
             await db.Database.SqlQuery<bool>($"""SELECT tmspro.platform_feature_update({code},{active}) AS "Value" """).SingleAsync(token);
             commerce.Audit(http, actor, null, "commercial.feature.availability", code,
@@ -181,31 +182,47 @@ internal static class FeatureEndpoints
                 throw new AccessProblem(409, "Commercial configuration changed. Reload before saving.");
             }
             var previous = GrantValue(grant);
+            if (grant is null && (configuration is null || feature.Code == InvoiceApproval.Feature))
+            {
+                grant = new TenantFeature
+                {
+                    TenantId = id, FeatureId = feature.Id, CreatedAtUtc = DateTimeOffset.UtcNow,
+                    ConfigurationSchemaVersion = feature.ConfigurationSchemaVersion,
+                    ConfigurationLimit = feature.Code == FeatureAvailability.PocFeature ? FeatureAvailability.DefaultLimit : null,
+                };
+                db.TenantFeatures.Add(grant);
+            }
             if (configuration is not null)
             {
-                if (feature.Code != FeatureAvailability.PocFeature || configuration.SchemaVersion != FeatureAvailability.SchemaVersion ||
-                    configuration.Limit is not (>= 1 and <= FeatureAvailability.MaximumLimit))
+                if (configuration.SchemaVersion != FeatureAvailability.SchemaVersion)
+                    throw new AccessProblem(400, "Configuration schema version 1 is required.");
+                if (feature.Code == InvoiceApproval.Feature && configuration.Limit is null)
                 {
-                    throw new AccessProblem(400, "Schema version 1 requires a limit from 1 through 10000 for the configurable POC feature.");
+                    var amount = configuration.ApprovalThresholdMad;
+                    if (amount is null || !System.Text.RegularExpressions.Regex.IsMatch(amount, @"\A[0-9]{1,17}(\.[0-9]{1,2})?\z") ||
+                        !decimal.TryParse(amount, System.Globalization.NumberStyles.AllowDecimalPoint,
+                            System.Globalization.CultureInfo.InvariantCulture, out var threshold) ||
+                        threshold is <= 0 or > InvoiceApproval.MaximumThreshold)
+                        throw new AccessProblem(400, "Approval threshold must be a positive MAD decimal string with up to two decimal places.");
+                    grant!.ApprovalThresholdMad = threshold;
                 }
-                if (grant is null) throw new AccessProblem(409, "Create the entitlement before changing its configuration.");
-                grant.ConfigurationLimit = configuration.Limit;
+                else if (feature.Code == FeatureAvailability.PocFeature && configuration.ApprovalThresholdMad is null &&
+                    configuration.Limit is >= 1 and <= FeatureAvailability.MaximumLimit)
+                {
+                    if (grant is null) throw new AccessProblem(409, "Create the entitlement before changing its configuration.");
+                    grant.ConfigurationLimit = configuration.Limit;
+                }
+                else throw new AccessProblem(400, "Configuration does not match the feature schema.");
             }
             else
             {
-                if (grant is null)
-                {
-                    grant = new TenantFeature
-                    {
-                        TenantId = id, FeatureId = feature.Id, CreatedAtUtc = DateTimeOffset.UtcNow,
-                        ConfigurationSchemaVersion = feature.ConfigurationSchemaVersion,
-                        ConfigurationLimit = feature.ConfigurationSchemaVersion.HasValue ? FeatureAvailability.DefaultLimit : null,
-                    };
-                    db.TenantFeatures.Add(grant);
-                }
-                grant.IsEnabled = enabled!.Value;
+                if (feature.Code == InvoiceApproval.Feature && enabled == true && grant!.ApprovalThresholdMad is null)
+                    throw new AccessProblem(409, "Configure the approval threshold before enabling the feature.");
+                grant!.IsEnabled = enabled!.Value;
                 grant.GrantedByUserId = actor;
             }
+            // Configuring a new approval feature creates a disabled grant with an audit actor.
+            if (grant!.GrantedByUserId == Guid.Empty) grant.GrantedByUserId = actor;
             grant.Version++;
             grant.UpdatedByUserId = actor;
             grant.UpdatedAtUtc = DateTimeOffset.UtcNow;
@@ -262,8 +279,16 @@ internal static class FeatureEndpoints
     private static FeatureDefinition Find(FeatureAvailability snapshot, string code) =>
         snapshot.Definitions.SingleOrDefault(row => row.Code == code) ?? throw new AccessProblem(404, "Feature not found.");
 
-    private static object? Configuration(TenantFeature? grant) => grant?.ConfigurationLimit is int limit
-        ? new { schemaVersion = grant.ConfigurationSchemaVersion, limit } : null;
+    private static object? Configuration(TenantFeature? grant) => grant switch
+    {
+        { ApprovalThresholdMad: decimal threshold } => new
+        {
+            schemaVersion = grant.ConfigurationSchemaVersion,
+            approvalThresholdMad = InvoiceCalculator.Format(threshold, 2),
+        },
+        { ConfigurationLimit: int limit } => new { schemaVersion = grant.ConfigurationSchemaVersion, limit },
+        _ => null,
+    };
 
     private static object? GrantValue(TenantFeature? grant) => grant is null ? null : new
     {
@@ -287,7 +312,7 @@ internal static class FeatureEndpoints
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record GrantInput(bool? Enabled, long? Version);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-    internal sealed record ConfigurationInput(int? SchemaVersion, int? Limit, long? Version);
+    internal sealed record ConfigurationInput(int? SchemaVersion, int? Limit, long? Version, string? ApprovalThresholdMad);
     [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
     internal sealed record ActionInput(int? Quantity);
 }

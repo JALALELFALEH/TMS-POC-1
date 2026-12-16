@@ -8,6 +8,15 @@ import { decimalInput, mad, type DecimalField } from './decimal'
 import { pendingOperation, recoverableBody, RecoveryMismatch, sendInvoice } from './recovery'
 import { InvoicePayments } from './Payments'
 
+type Approval = {
+  revision: number; policyVersion: string | null; thresholdMad: string | null; required: boolean
+  state: 'Required' | 'Pending' | 'Approved' | 'NotRequired' | 'Validated'
+  canSubmit: boolean; canApprove: boolean; canValidate: boolean
+  latest: { revision: number; approved: boolean } | null
+}
+const approvalLabels = { Required: 'Approbation requise', Pending: 'En attente d’approbation', Approved: 'Approbation accordée',
+  NotRequired: 'Approbation non requise', Validated: 'Facture validée' }
+
 const invoiceLabel = (row: Invoice) => row.invoiceNumber ?? 'Brouillon'
 const dateLabel = (date: string) => date.split('-').reverse().join('/')
 const currentDate = () => new Intl.DateTimeFormat('sv-SE').format(new Date())
@@ -132,7 +141,20 @@ function InvoiceRecord({ access, detail, reload }: { access: Access; detail: Inv
   const [edit, setEdit] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const action = useAction(access.denied)
+  const approvalAction = useAction(access.denied)
   const isDraft = invoice.status === 'Draft'
+  const approvalPath = `/invoices/${invoice.id}/approval`
+  const { result: approval, reload: reloadApproval } = useQuery<Approval>(access.approval ? approvalPath : null, access.denied)
+  useEffect(() => {
+    if (access.approval) queueMicrotask(reloadApproval)
+  }, [access.approval, reloadApproval])
+  const approvalState = approval?.value
+  const canValidate = access.can('invoices.validate') && (!access.approval || approvalState?.canValidate === true)
+  function changeApproval(step: 'submit' | 'approve') {
+    if (!approvalState?.policyVersion) return
+    void approvalAction.run(() => businessWrite<Approval>(access.scope, `${approvalPath}/${step}`, 'POST',
+      { concurrencyVersion: approvalState.revision, policyVersion: approvalState.policyVersion }), reloadApproval)
+  }
   const { result: customer } = useQuery<Customer>(isDraft && access.can('clients.read') ? `/clients/${invoice.customerId}` : null)
   const billing = customerBillingSnapshot ?? customer?.value
   const party = billing?.companyName ?? invoice.customerId
@@ -155,12 +177,26 @@ function InvoiceRecord({ access, detail, reload }: { access: Access; detail: Inv
           <td>{line.taxRate.replace('.', ',')} %</td><td>{mad(line.lineTotalExcludingTax)}</td><td>{mad(line.lineTotalIncludingTax)}</td>
         </tr>)}</tbody></table></div><InvoiceTotals totals={invoice} />
       </section>}
-    {isDraft && !edit && !confirm && <div className="biz-actions">
+    {access.approval && (approval?.error !== undefined ? <ErrorNotice error={approval.error} reload={reloadApproval} /> :
+      !approvalState ? isDraft && <p role="status">Vérification de l’approbation…</p> :
+      (approvalState.required || approvalState.latest) && <section aria-label="Approbation de la facture">
+        <h2>Approbation de la facture</h2>
+        {isDraft && <p role="status">{approvalLabels[approvalState.state]}</p>}
+        {approvalState.required && approvalState.thresholdMad && <p>Seuil TTC : {mad(approvalState.thresholdMad)}</p>}
+        {approvalState.latest && <p>Dernier événement : {approvalState.latest.approved ? 'approbation' : 'soumission'} ·
+          révision {approvalState.latest.revision}</p>}
+        {!edit && approvalState.canSubmit && <button disabled={approvalAction.busy} type="button"
+          onClick={() => changeApproval('submit')}>Soumettre pour approbation</button>}
+        {!edit && approvalState.canApprove && <button disabled={approvalAction.busy} type="button"
+          onClick={() => changeApproval('approve')}>Approuver la facture</button>}
+        {approvalAction.error !== undefined && <ErrorNotice error={approvalAction.error} reload={reloadApproval} />}
+      </section>)}
+    {isDraft && !edit && (!confirm || !canValidate) && <div className="biz-actions">
       {access.can('invoices.update') && <button type="button" onClick={() => setEdit(true)}>Modifier le brouillon</button>}
-      {access.can('invoices.validate') && customerActive &&
+      {canValidate && customerActive &&
         <button className="biz-primary" type="button" onClick={() => setConfirm(true)}>Valider la facture</button>}
     </div>}
-    {isDraft && confirm && access.can('invoices.validate') && <section aria-labelledby="confirm-invoice"><h2 id="confirm-invoice">Confirmer la validation</h2>
+    {isDraft && confirm && canValidate && <section aria-labelledby="confirm-invoice"><h2 id="confirm-invoice">Confirmer la validation</h2>
       <p>{party} · {dateLabel(invoice.invoiceDate)}</p><InvoiceTotals totals={invoice} />
       <p>La validation attribue un numéro définitif. La facture et ses lignes ne pourront plus être modifiées.</p>
       <div className="biz-actions">

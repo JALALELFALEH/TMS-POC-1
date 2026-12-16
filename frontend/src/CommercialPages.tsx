@@ -6,7 +6,7 @@ type Definition = {
   code: string; name: string; description: string; isActive: boolean; isImplemented: boolean
   configurationSchemaVersion: number | null; dependencies: string[]; permissions: string[]
 }
-type Configuration = { schemaVersion: number; limit: number }
+type Configuration = { schemaVersion: number; limit?: number; approvalThresholdMad?: string }
 type CommercialFeature = {
   definition: Definition; configured: boolean; effective: boolean; blockedBy: string[]; tenantActive: boolean
   configuration: Configuration | null; version: number; updatedAtUtc: string | null; updatedByUserId: string | null
@@ -225,12 +225,22 @@ function CompanyDetails({ id, onFailure }: { id: string; onFailure: Failure }) {
       {!row.definition.isActive && <p>This definition is inactive.</p>}
       {row.definition.permissions.length > 0 && <p>Permissions: {row.definition.permissions.join(', ')}</p>}
       {row.updatedAtUtc && <p>Last change: {date(row.updatedAtUtc)} · {row.updatedByUserId}</p>}
-      <button disabled={busy} type="button" onClick={() => {
+      <button disabled={busy || (row.definition.code === 'INVOICE_APPROVAL' && !row.configured && !row.configuration?.approvalThresholdMad)} type="button" onClick={() => {
         const prompt = row.configured ? 'Revoke this feature? Existing records and assignments are preserved.'
           : 'Enable this feature? Stored assignments may become effective again if all conditions are met.'
         if (window.confirm(prompt)) void mutate(`/features/${row.definition.code}`, 'PUT', { enabled: !row.configured, version: row.version })
       }}>{row.configured ? 'Revoke feature' : 'Enable feature'}</button>
-      {row.configuration && <form key={row.version} aria-label="Feature configuration" onSubmit={event => {
+      {row.definition.code === 'INVOICE_APPROVAL' && <form key={`approval-${row.version}`} lang="fr" aria-label="Configuration de l’approbation" onSubmit={event => {
+        event.preventDefault()
+        const approvalThresholdMad = String(new FormData(event.currentTarget).get('threshold')).trim().replace(',', '.')
+        void mutate(`/features/${row.definition.code}/configuration`, 'PUT',
+          { schemaVersion: row.definition.configurationSchemaVersion, approvalThresholdMad, version: row.version })
+      }}>
+        <label>Seuil TTC d’approbation (MAD)<input name="threshold" inputMode="decimal" required
+          pattern="[0-9]{1,17}([.,][0-9]{1,2})?" maxLength={20} defaultValue={row.configuration?.approvalThresholdMad} /></label>
+        <button disabled={busy}>Enregistrer le seuil</button>
+      </form>}
+      {row.configuration?.limit !== undefined && <form key={row.version} aria-label="Feature configuration" onSubmit={event => {
         event.preventDefault()
         const limit = Number(new FormData(event.currentTarget).get('limit'))
         if (window.confirm('Save this limit for subsequent requests?')) void mutate(

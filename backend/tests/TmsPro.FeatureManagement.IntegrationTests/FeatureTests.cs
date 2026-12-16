@@ -37,7 +37,9 @@ public sealed class FeatureTests : IAsyncDisposable
                 var dashboard = await platform.Get("/admin/dashboard");
                 Assert.Equal(dashboard.GetProperty("totalCompanies").GetInt32(),
                     dashboard.GetProperty("activeCompanies").GetInt32() + dashboard.GetProperty("inactiveCompanies").GetInt32());
-                Assert.Equal(4, (await platform.Get("/admin/features")).GetArrayLength());
+                var codes = (await platform.Get("/admin/features")).EnumerateArray()
+                    .Select(item => item.GetProperty("code").GetString()).OrderBy(code => code, StringComparer.Ordinal);
+                Assert.Equal(new[] { "INVOICE_APPROVAL", "INVOICING", "PARTIAL_PAYMENTS", "PAYMENTS", TestFeature }, codes);
                 break;
             case 2:
                 Equal(403, await (await AdminA()).Send("/admin/tenants"));

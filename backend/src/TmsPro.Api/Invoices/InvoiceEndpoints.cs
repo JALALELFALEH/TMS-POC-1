@@ -27,6 +27,12 @@ internal static class InvoiceEndpoints
             HttpContext http, InvoiceOperations operations) => operations.Validate(http, id, input, key)), InvoicePolicy.Validate)
             .Produces<InvoiceHeader>()
             .WithDescription("Requires Idempotency-Key and the draft's concurrencyVersion. A committed retry returns the original receipt. Totals are invariant strings with two decimal places.");
+        Secure(group.MapGet("/{id:guid}/approval", (Guid id, HttpContext http, InvoiceOperations operations) =>
+            operations.ReadApproval(http, id)), InvoicePolicy.Read).Produces<ApprovalView>();
+        Secure(group.MapPost("/{id:guid}/approval/submit", (Guid id, ApprovalInput input, HttpContext http, InvoiceOperations operations) =>
+            operations.ChangeApproval(http, id, input, false)), InvoicePolicy.Validate).Produces<ApprovalView>();
+        Secure(group.MapPost("/{id:guid}/approval/approve", (Guid id, ApprovalInput input, HttpContext http, InvoiceOperations operations) =>
+            operations.ChangeApproval(http, id, input, true)), InvoiceApproval.Permission).Produces<ApprovalView>();
     }
 
     private static RouteHandlerBuilder Secure(RouteHandlerBuilder handler, string permission) =>

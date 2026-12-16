@@ -7,7 +7,7 @@ import { businessWrite, withTenantLock } from './business/contracts'
 import './commercial.css'
 import './integration.css'
 
-const integrated = import.meta.env.MODE === 'p6' || import.meta.env.PROD
+const integrated = ['p6', 'p9'].includes(import.meta.env.MODE) || import.meta.env.PROD
 const p4c = integrated || ['p4c', 'p5b'].includes(import.meta.env.MODE)
 
 export function AccessApp() {

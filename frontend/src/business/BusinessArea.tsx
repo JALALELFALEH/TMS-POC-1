@@ -34,7 +34,8 @@ export function BusinessArea({ session, route, refresh, onExpired, shellRefresh,
       (!['invoices.create', 'invoices.update', 'invoices.validate'].includes(permission) || invoicing) &&
       (permission !== 'payments.create' || payments)
   }
-  const access: Access = { scope: { actor: session.id, tenant: session.tenant.id }, can, denied, partial }
+  const access: Access = { scope: { actor: session.id, tenant: session.tenant.id }, can, denied, partial,
+    approval: result?.value?.find(feature => feature.code === 'INVOICE_APPROVAL' && feature.isImplemented) }
   const [path, search = ''] = route.split('?')
   const [, , id] = path.split('/')
   const customerId = new URLSearchParams(search).get('customerId') ?? ''

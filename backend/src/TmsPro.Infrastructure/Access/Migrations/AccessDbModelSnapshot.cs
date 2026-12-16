@@ -346,6 +346,44 @@ namespace TmsPro.Infrastructure.Access.Migrations
                     b.ToTable("user_roles", "tmspro");
                 });
 
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceApprovalEvent", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PolicyVersion")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("IsApproval")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("TotalIncludingTax")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("numeric(19,2)");
+
+                    b.HasKey("TenantId", "InvoiceId", "Revision", "PolicyVersion", "IsApproval");
+
+                    b.HasIndex("TenantId", "ActorId");
+
+                    b.ToTable("invoice_approval_events", "tmspro", t =>
+                        {
+                            t.HasCheckConstraint("ck_invoice_approval_event", "\"Revision\" > 0 AND \"TotalIncludingTax\" > 0\nAND \"PolicyVersion\" COLLATE \"C\" ~ '^[1-9][0-9]*(:[1-9][0-9]*){3}$'");
+                        });
+                });
+
             modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceNumberCounter", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -404,7 +442,7 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("invoice_idempotency", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_invoice_receipt", "(\"Key\" COLLATE \"C\") ~ '^[A-Za-z0-9._~-]{16,128}$' AND octet_length(\"Fingerprint\") = 32\nAND \"Operation\" IN ('invoices.create', 'invoices.validate') AND jsonb_typeof(\"Response\") = 'object'");
+                            t.HasCheckConstraint("ck_invoice_receipt", "(\"Key\" COLLATE \"C\") ~ '^[A-Za-z0-9._~-]{16,128}$' AND octet_length(\"Fingerprint\") = 32\r\nAND \"Operation\" IN ('invoices.create', 'invoices.validate') AND jsonb_typeof(\"Response\") = 'object'");
                         });
                 });
 
@@ -595,6 +633,9 @@ namespace TmsPro.Infrastructure.Access.Migrations
                     b.Property<Guid>("FeatureId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("ApprovalThresholdMad")
+                        .HasColumnType("numeric");
+
                     b.Property<int?>("ConfigurationLimit")
                         .HasColumnType("integer");
 
@@ -630,7 +671,9 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("tenant_features", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)");
+                            t.HasCheckConstraint("ck_tenant_feature_approval_threshold", "\"ApprovalThresholdMad\" IS NULL OR\n(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL AND \"ConfigurationSchemaVersion\" = 1\n    AND \"ApprovalThresholdMad\" > 0 AND \"ApprovalThresholdMad\" <= 99999999999999999.99\n    AND scale(\"ApprovalThresholdMad\") <= 2)");
+
+                            t.HasCheckConstraint("ck_tenant_feature_configuration", "(\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NULL)\nOR (\"ConfigurationLimit\" IS NOT NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL\n    AND \"ConfigurationSchemaVersion\" = 1 AND \"ConfigurationLimit\" BETWEEN 1 AND 10000)\nOR (\"ConfigurationLimit\" IS NULL AND \"ConfigurationSchemaVersion\" IS NOT NULL AND \"ConfigurationSchemaVersion\" = 1)");
 
                             t.HasCheckConstraint("ck_tenant_feature_version", "\"Version\" > 0");
                         });
@@ -716,13 +759,13 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("invoices", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_invoice_amounts", "\"TotalExcludingTax\" BETWEEN 0 AND 99999999890000.00\nAND \"TotalTax\" BETWEEN 0 AND \"TotalExcludingTax\"\nAND \"TotalIncludingTax\" = \"TotalExcludingTax\" + \"TotalTax\"");
+                            t.HasCheckConstraint("ck_invoice_amounts", "\"TotalExcludingTax\" BETWEEN 0 AND 99999999890000.00\r\nAND \"TotalTax\" BETWEEN 0 AND \"TotalExcludingTax\"\r\nAND \"TotalIncludingTax\" = \"TotalExcludingTax\" + \"TotalTax\"");
 
                             t.HasCheckConstraint("ck_invoice_currency", " \"Currency\" = 'MAD' ");
 
                             t.HasCheckConstraint("ck_invoice_date", " \"InvoiceDate\" BETWEEN DATE '2000-01-01' AND DATE '2099-12-31' ");
 
-                            t.HasCheckConstraint("ck_invoice_lifecycle", "(\"Status\" = 'Draft' AND \"InvoiceNumber\" IS NULL AND \"CustomerBillingSnapshot\" IS NULL\n    AND \"ValidatedAtUtc\" IS NULL AND \"ValidatedByUserId\" IS NULL)\nOR (\"Status\" = 'Validated' AND \"InvoiceNumber\" IS NOT NULL\n    AND \"InvoiceNumber\" ~ '^FAC-[0-9]{4}-[0-9]{6}$'\n    AND substring(\"InvoiceNumber\", 5, 4) = to_char(\"InvoiceDate\", 'YYYY')\n    AND right(\"InvoiceNumber\", 6) <> '000000'\n    AND \"CustomerBillingSnapshot\" IS NOT NULL\n    AND jsonb_typeof(\"CustomerBillingSnapshot\") = 'object'\n    AND \"ValidatedAtUtc\" IS NOT NULL AND \"ValidatedByUserId\" IS NOT NULL)");
+                            t.HasCheckConstraint("ck_invoice_lifecycle", "(\"Status\" = 'Draft' AND \"InvoiceNumber\" IS NULL AND \"CustomerBillingSnapshot\" IS NULL\r\n    AND \"ValidatedAtUtc\" IS NULL AND \"ValidatedByUserId\" IS NULL)\r\nOR (\"Status\" = 'Validated' AND \"InvoiceNumber\" IS NOT NULL\r\n    AND \"InvoiceNumber\" ~ '^FAC-[0-9]{4}-[0-9]{6}$'\r\n    AND substring(\"InvoiceNumber\", 5, 4) = to_char(\"InvoiceDate\", 'YYYY')\r\n    AND right(\"InvoiceNumber\", 6) <> '000000'\r\n    AND \"CustomerBillingSnapshot\" IS NOT NULL\r\n    AND jsonb_typeof(\"CustomerBillingSnapshot\") = 'object'\r\n    AND \"ValidatedAtUtc\" IS NOT NULL AND \"ValidatedByUserId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_invoice_version", " \"ConcurrencyVersion\" BETWEEN 1 AND 9007199254740991 ");
                         });
@@ -778,9 +821,9 @@ namespace TmsPro.Infrastructure.Access.Migrations
 
                     b.ToTable("invoice_lines", "tmspro", t =>
                         {
-                            t.HasCheckConstraint("ck_invoice_line_amounts", "\"LineTotalExcludingTax\" = round(\"Quantity\" * \"UnitPriceExcludingTax\", 2)\nAND \"LineTaxAmount\" = round(\"LineTotalExcludingTax\" * \"TaxRate\" / 100, 2)\nAND \"LineTotalIncludingTax\" = \"LineTotalExcludingTax\" + \"LineTaxAmount\"");
+                            t.HasCheckConstraint("ck_invoice_line_amounts", "\"LineTotalExcludingTax\" = round(\"Quantity\" * \"UnitPriceExcludingTax\", 2)\r\nAND \"LineTaxAmount\" = round(\"LineTotalExcludingTax\" * \"TaxRate\" / 100, 2)\r\nAND \"LineTotalIncludingTax\" = \"LineTotalExcludingTax\" + \"LineTaxAmount\"");
 
-                            t.HasCheckConstraint("ck_invoice_line_input", "\"Position\" BETWEEN 1 AND 100 AND length(btrim(\"Description\")) > 0\nAND \"Quantity\" BETWEEN 0.001 AND 999999.999\nAND \"UnitPriceExcludingTax\" BETWEEN 0 AND 999999.9999\nAND \"TaxRate\" BETWEEN 0 AND 100");
+                            t.HasCheckConstraint("ck_invoice_line_input", "\"Position\" BETWEEN 1 AND 100 AND length(btrim(\"Description\")) > 0\r\nAND \"Quantity\" BETWEEN 0.001 AND 999999.999\r\nAND \"UnitPriceExcludingTax\" BETWEEN 0 AND 999999.9999\r\nAND \"TaxRate\" BETWEEN 0 AND 100");
                         });
                 });
 
@@ -963,6 +1006,21 @@ namespace TmsPro.Infrastructure.Access.Migrations
                         .WithMany()
                         .HasForeignKey("TenantId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TmsPro.Infrastructure.Invoices.InvoiceApprovalEvent", b =>
+                {
+                    b.HasOne("TmsPro.Infrastructure.Access.TenantMembership", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TmsPro.Modules.Invoicing.Invoice", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "InvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

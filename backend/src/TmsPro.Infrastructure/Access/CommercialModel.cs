@@ -40,10 +40,18 @@ internal static class CommercialModel
                     ("ConfigurationLimit" IS NULL AND "ConfigurationSchemaVersion" IS NULL)
                     OR ("ConfigurationLimit" IS NOT NULL AND "ConfigurationSchemaVersion" IS NOT NULL
                         AND "ConfigurationSchemaVersion" = 1 AND "ConfigurationLimit" BETWEEN 1 AND 10000)
+                    OR ("ConfigurationLimit" IS NULL AND "ConfigurationSchemaVersion" IS NOT NULL AND "ConfigurationSchemaVersion" = 1)
+                    """);
+                table.HasCheckConstraint("ck_tenant_feature_approval_threshold", """
+                    "ApprovalThresholdMad" IS NULL OR
+                    ("ConfigurationLimit" IS NULL AND "ConfigurationSchemaVersion" IS NOT NULL AND "ConfigurationSchemaVersion" = 1
+                        AND "ApprovalThresholdMad" > 0 AND "ApprovalThresholdMad" <= 99999999999999999.99
+                        AND scale("ApprovalThresholdMad") <= 2)
                     """);
             });
             entity.HasKey(item => new { item.TenantId, item.FeatureId });
             entity.Property(item => item.Version).IsConcurrencyToken();
+            entity.Property(item => item.ApprovalThresholdMad).HasColumnType("numeric");
             entity.HasOne<Tenant>().WithMany().HasForeignKey(item => item.TenantId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<FeatureDefinition>().WithMany().HasForeignKey(item => item.FeatureId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(item => item.GrantedByUserId).OnDelete(DeleteBehavior.Restrict);

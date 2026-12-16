@@ -5,7 +5,7 @@ import { Badge, ErrorNotice, Heading, Loading, Pager } from './shared'
 import { useAction, useQuery, type Denied } from './requests'
 import { mad } from './decimal'
 
-export type Access = { scope: Scope; can: (permission: string) => boolean; denied: Denied; partial: boolean }
+export type Access = { scope: Scope; can: (permission: string) => boolean; denied: Denied; partial: boolean; approval?: object }
 type Filter = { search: string; active: string; sort: string }
 const defaults: Filter = { search: '', active: '', sort: 'reference' }
 const customerFields = [

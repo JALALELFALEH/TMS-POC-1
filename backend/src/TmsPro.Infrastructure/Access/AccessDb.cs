@@ -102,6 +102,7 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
     internal DbSet<Invoice> Invoices => Set<Invoice>();
     internal DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
     internal DbSet<InvoiceReceipt> InvoiceReceipts => Set<InvoiceReceipt>();
+    internal DbSet<InvoiceApprovalEvent> InvoiceApprovalEvents => Set<InvoiceApprovalEvent>();
     internal Guid? InvoiceTenantId { get; set; }
     internal DbSet<Payment> Payments => Set<Payment>();
     internal DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
@@ -191,6 +192,7 @@ internal sealed class AccessDb(DbContextOptions<AccessDb> options) : IdentityUse
         CommercialModel.Configure(model);
         CustomerModel.Configure(model);
         InvoiceModel.Configure(model);
+        InvoiceApprovalEvent.Configure(model);
         PaymentModel.Configure(model);
         model.Entity<Payment>().HasQueryFilter(row => PaymentTenantId.HasValue && row.TenantId == PaymentTenantId);
         model.Entity<PaymentReceipt>().HasQueryFilter(row => PaymentTenantId.HasValue && row.TenantId == PaymentTenantId);

@@ -8,6 +8,10 @@ namespace TmsPro.Api.Features;
 
 internal sealed class FeatureStore(AccessDb db)
 {
+    internal Task LockCatalog(bool exclusive, CancellationToken token) =>
+        db.Database.ExecuteSqlRawAsync(exclusive ? "SELECT pg_advisory_xact_lock(310302)" :
+            "SELECT pg_advisory_xact_lock_shared(310302)", token);
+
     internal async Task<FeatureAvailability> Read(Guid? tenant, CancellationToken token)
     {
         var definitions = await db.Features.AsNoTracking().ToArrayAsync(token);
